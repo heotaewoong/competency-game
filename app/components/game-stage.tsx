@@ -2112,10 +2112,51 @@ const ROTATION_PHASE_MS = 180_000;
 // 이 앱의 결과 확인 시간이며, 표시 중에도 실전형 단계 시간은 흐른다.
 const ROTATION_FEEDBACK_HOLD_MS = 1000;
 
+// 바뀐 만큼만 3D로 보여 준다: 뒤집기는 거울 축을 중심으로 카드처럼 180° 넘기고, 돌리기는 그 각도만큼 실제로 돌린다.
+// 채점에 쓰는 행렬은 그대로이고, 움직임만 Web Animations로 덧입힌다. 동작 줄이기를 켜면 바로 바뀐다.
+function rotationMotion(from: RotationMatrix, to: RotationMatrix): Keyframe[] | null {
+  const [a, b, c, d] = from;
+  const det = a * d - b * c;
+  if (!det) return null;
+  const inv = [d / det, -b / det, -c / det, a / det];
+  const [p, q, r, s] = to;
+  const m = [p * inv[0] + r * inv[1], q * inv[0] + s * inv[1], p * inv[2] + r * inv[3], q * inv[2] + s * inv[3]];
+  const base = rotationCssMatrix(from);
+  const deltaDet = m[0] * m[3] - m[1] * m[2];
+  if (deltaDet < 0) {
+    const theta = Math.atan2(m[1], m[0]) / 2;
+    const axis = `${Math.cos(theta).toFixed(4)},${Math.sin(theta).toFixed(4)},0`;
+    return [
+      { transform: `perspective(520px) rotate3d(${axis},0deg) ${base}`, filter: 'brightness(1)' },
+      { transform: `perspective(520px) rotate3d(${axis},90deg) scale(1.08) ${base}`, filter: 'brightness(.72)', offset: 0.5 },
+      { transform: `perspective(520px) rotate3d(${axis},180deg) ${base}`, filter: 'brightness(1)' },
+    ];
+  }
+  const angle = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
+  if (Math.abs(angle) < 0.5) return null;
+  return [
+    { transform: `rotate(0deg) ${base}` },
+    { transform: `rotate(${(angle / 2).toFixed(2)}deg) scale(1.06) ${base}`, offset: 0.5 },
+    { transform: `rotate(${angle.toFixed(2)}deg) ${base}` },
+  ];
+}
+
 function RotationShape({ puzzle, matrix, label }: { puzzle: Pick<RotationPuzzle, 'kind' | 'letter' | 'pattern'>; matrix: RotationMatrix; label: string }) {
+  const shapeRef = useRef<HTMLDivElement>(null);
+  const previous = useRef<RotationMatrix>(matrix);
+  const key = matrix.join(',');
+  useLayoutEffect(() => {
+    const from = previous.current;
+    previous.current = matrix;
+    const el = shapeRef.current;
+    if (!el || from.join(',') === key || typeof el.animate !== 'function') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const frames = rotationMotion(from, matrix);
+    if (frames) el.animate(frames, { duration: 380, easing: 'cubic-bezier(.3,.7,.25,1)' });
+  }, [key, matrix]);
   return (
     <div className="rotation-shape-wrap" role="img" aria-label={label}>
-      <div className={`rotation-shape ${puzzle.kind}`} style={{ transform: rotationCssMatrix(matrix) }} aria-hidden="true">
+      <div ref={shapeRef} className={`rotation-shape ${puzzle.kind}`} style={{ transform: rotationCssMatrix(matrix), transition: 'none' }} aria-hidden="true">
         {puzzle.kind === 'letter' ? <b>{puzzle.letter}</b> : <div className="rotation-tile-grid">{puzzle.pattern!.map((cell, index) => <i className={cell ? 'filled' : ''} key={index} />)}</div>}
       </div>
     </div>
