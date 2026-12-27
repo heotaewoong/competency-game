@@ -1,11 +1,13 @@
 import type { GameId, SessionResult } from './game-data';
-import { getResultComparisonKey, getResultMode, type ResultMode } from './result-comparison.ts';
+import { getComparisonExclusion, getResultComparisonKey, getResultMode, type ResultMode } from './result-comparison.ts';
 import { isRotationTransformId, type RotationMatrix, type RotationOpId, type RotationPuzzleKind, type RotationTransformId } from './rotation-game.ts';
 
 export const REVIEW_SCHEMA_VERSION = 2 as const;
 export const MAX_REVIEW_ATTEMPTS = 60;
 export const MAX_ROTATION_EVENTS = 24;
 export const MAX_REVIEW_BYTES = 24 * 1024;
+/** 이보다 낮은 오류율은 여러 판에 걸쳐 나와도 약점으로 앞세우지 않는다. */
+export const MIN_NOTABLE_ERROR_RATE = 10;
 
 export type ReviewStatus = 'correct' | 'error' | 'neutral';
 export type ReviewFact = string | number | boolean | null | string[] | number[];
@@ -78,6 +80,8 @@ export type ReviewSummary = {
   errorCounts: Record<string, number>;
   omittedDetailCount: number;
   coverage: 'full' | 'sampled' | 'legacy-unknown';
+  /** 도형 회전 세부 변환별 [제출 수, 완성 수]. 상세를 줄이기 전 전체 문제로 센다. 예전 기록에는 없다. */
+  transformCounts?: Record<string, [number, number]>;
 };
 
 export type GameReviewPayload = {
@@ -277,6 +281,37 @@ function sanitizeRotationAttempt(value: Record<string, unknown>, fallbackIndex: 
   };
 }
 
+/** 실전형 구간이 바뀌며 열린 채로 끝난 문항은 제출 시도가 아니므로 유형 통계에서 뺀다. */
+export function countRotationTransforms(attempts: readonly ReviewAttempt[]): Record<string, [number, number]> | undefined {
+  const counts: Record<string, [number, number]> = {};
+  attempts.forEach((attempt) => {
+    if (attempt.kind !== 'rotation' || !attempt.puzzle.transformId || attempt.phaseEnded) return;
+    const [attempted, completed] = counts[attempt.puzzle.transformId] ?? [0, 0];
+    counts[attempt.puzzle.transformId] = [attempted + 1, completed + (attempt.status === 'error' ? 0 : 1)];
+  });
+  return Object.keys(counts).length ? counts : undefined;
+}
+
+function sanitizeTransformCounts(value: unknown): Record<string, [number, number]> | undefined {
+  if (!isRecord(value)) return undefined;
+  const entries = Object.entries(value).flatMap(([id, counts]): Array<[string, [number, number]]> => {
+    if (!isRotationTransformId(id) || !Array.isArray(counts) || counts.length !== 2) return [];
+    const attempted = safeCount(counts[0]);
+    return attempted ? [[id, [attempted, safeCount(counts[1], 0, attempted)]]] : [];
+  });
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+/**
+ * 완성률을 셀 수 있는 전체 유형별 수를 돌려준다. 틀린 문제 위주로 줄여 저장된 예전 기록은
+ * 남은 문제만으로 비율을 내면 실제보다 낮아지므로 null로 알려 화면이 따로 안내하게 한다.
+ */
+export function getRotationTransformCounts(review: GameReviewPayload): Record<string, [number, number]> | null {
+  if (review.summary.transformCounts) return review.summary.transformCounts;
+  if (review.summary.coverage === 'full' && review.summary.omittedDetailCount === 0) return countRotationTransforms(review.attempts) ?? {};
+  return null;
+}
+
 function summarizeAttempts(attempts: readonly ReviewAttempt[], omittedDetailCount = 0, coverage: ReviewSummary['coverage'] = 'full'): ReviewSummary {
   const scoredAttempts = attempts.filter((attempt) => attempt.scored !== false);
   const errorCounts: Record<string, number> = {};
@@ -313,7 +348,13 @@ function sanitizeSummary(value: unknown, attempts: readonly ReviewAttempt[], leg
   const omittedDetailCount = safeCount(value.omittedDetailCount, Math.max(0, attemptedCount - scoredAttemptCount));
   // A complete payload can be derived from its attempts. Recomputing prevents stale or
   // previously misclassified summary fields from surviving a load/save cycle.
-  if (coverage === 'full' && omittedDetailCount === 0) return fallback;
+  // transformCounts는 원래 있던 기록에서만 유지한다. 없던 기록에 새로 붙이면 24KiB 상한을 넘겨
+  // 정상 기록이 손상으로 분류될 수 있다.
+  const transformCounts = sanitizeTransformCounts(value.transformCounts);
+  if (coverage === 'full' && omittedDetailCount === 0) {
+    const recounted = transformCounts ? countRotationTransforms(attempts) : undefined;
+    return recounted ? { ...fallback, transformCounts: recounted } : fallback;
+  }
   return {
     attemptedCount,
     correctCount: safeCount(value.correctCount, fallback.correctCount, attemptedCount),
@@ -322,6 +363,7 @@ function sanitizeSummary(value: unknown, attempts: readonly ReviewAttempt[], leg
     errorCounts,
     omittedDetailCount,
     coverage,
+    ...(transformCounts ? { transformCounts } : {}),
   };
 }
 
@@ -357,7 +399,8 @@ export function compactReviewPayload(gameId: GameId, attempts: readonly ReviewAt
     ...latest.filter((attempt) => !seen.has(attempt) && (attempt.status !== 'correct' || attempt.errorCodes.length > 0)),
     ...latest.filter((attempt) => !seen.has(attempt) && attempt.status === 'correct' && attempt.errorCodes.length === 0),
   ];
-  const fullSummary = summarizeAttempts(sanitized);
+  const transformCounts = countRotationTransforms(sanitized);
+  const fullSummary: ReviewSummary = { ...summarizeAttempts(sanitized), ...(transformCounts ? { transformCounts } : {}) };
   let selected: ReviewAttempt[] = [];
   for (const candidate of candidates) {
     if (selected.length >= MAX_REVIEW_ATTEMPTS) break;
@@ -404,6 +447,29 @@ export function replayRotationEvents(events: readonly RotationReviewEvent[]) {
 
 export function getReviewErrorMeta(gameId: GameId, errorCode: string) {
   return reviewErrorCatalog[gameId][errorCode] ?? fallbackError;
+}
+
+const timeoutErrorCodes = new Set(['timeout', 'rotation-phase-end', 'mouse-confidence-timeout']);
+/** 맞힌 문제에도 붙거나 다른 오류에 덧붙는 점검 항목. 틀린 이유의 대표로는 뒤로 미룬다. */
+const companionErrorCodes = new Set(['rotation-redundant', 'rotation-editing', 'mouse-overconfidence']);
+
+export function isTimeoutErrorCode(errorCode: string) {
+  return timeoutErrorCodes.has(errorCode);
+}
+
+export function isCompanionErrorCode(errorCode: string) {
+  return companionErrorCodes.has(errorCode);
+}
+
+/** 틀린 이유를 먼저, 그 안에서는 많이 나온 순으로 놓는다. 횟수가 같으면 시간 초과보다 판단 오류가 앞선다. */
+export function rankErrorCodes(errorCounts: Record<string, number>): Array<{ errorCode: string; count: number }> {
+  return Object.entries(errorCounts)
+    .filter(([, count]) => count > 0)
+    .map(([errorCode, count]) => ({ errorCode, count }))
+    .sort((left, right) => Number(isCompanionErrorCode(left.errorCode)) - Number(isCompanionErrorCode(right.errorCode))
+      || right.count - left.count
+      || Number(isTimeoutErrorCode(left.errorCode)) - Number(isTimeoutErrorCode(right.errorCode))
+      || left.errorCode.localeCompare(right.errorCode));
 }
 
 export function rotationActionLabel(action: RotationReviewAction) {
@@ -460,11 +526,11 @@ export function getReviewAggregationContext(session: ReviewableSession, fallback
     return { key: `comparable:${session.gameId}:${comparisonKey}`, label: `${modeLabel} · 동일 설정`, mode, comparable: true };
   }
   const sessionKey = session.id?.trim() || `legacy-${fallbackIndex}`;
-  const visibilityPauses = typeof session.detail?.visibilityPauses === 'number' ? session.detail.visibilityPauses : 0;
+  const exclusion = getComparisonExclusion(result);
   const label = mode === 'unknown'
     ? '모드·설정 미상 · 이전 기록'
-    : visibilityPauses > 0
-      ? `${modeLabel} · 탭 이탈로 비교 제외`
+    : exclusion
+      ? `${modeLabel} · ${exclusion === 'visibility' ? '탭 이탈로' : '일시 정지로'} 비교 제외`
       : `${modeLabel} · 설정 미상`;
   return { key: `isolated:${session.gameId}:${sessionKey}`, label, mode, comparable: false };
 }
@@ -537,5 +603,6 @@ export function aggregateReviewErrors(sessions: readonly ReviewableSession[], ga
     };
   }).sort((a, b) => gameId
     ? b.count - a.count || b.rate - a.rate || Date.parse(b.lastSeen) - Date.parse(a.lastSeen) || a.label.localeCompare(b.label, 'ko')
-    : b.sessionCount - a.sessionCount || b.rate - a.rate || b.count - a.count || Date.parse(b.lastSeen) - Date.parse(a.lastSeen) || a.label.localeCompare(b.label, 'ko'));
+    // 많이 연습한 게임이 앞서지 않도록, 두 판 이상 반복된 10% 이상 오류를 먼저 놓고 나머지는 오류율로 비교한다.
+    : Number(b.sessionCount >= 2 && b.rate >= MIN_NOTABLE_ERROR_RATE) - Number(a.sessionCount >= 2 && a.rate >= MIN_NOTABLE_ERROR_RATE) || b.rate - a.rate || b.count - a.count || Date.parse(b.lastSeen) - Date.parse(a.lastSeen) || a.label.localeCompare(b.label, 'ko'));
 }

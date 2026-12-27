@@ -6,6 +6,7 @@ import {
   aggregateReviewErrors,
   compactReviewPayload,
   getReviewAggregationContext,
+  getRotationTransformCounts,
   hasReviewData,
   replayRotationEvents,
   reviewPayloadBytes,
@@ -229,4 +230,53 @@ test('복습 전용 문맥은 상세에는 남지만 정답률·오류율 분모
   assert.equal(payload.summary.attemptedCount, 1);
   assert.equal(payload.summary.reviewPointCount, 1);
   assert.deepEqual(payload.summary.errorCounts, { 'rps-loss': 1 });
+});
+
+function rotationAttempts(total: number, wrongEvery: number): RotationReviewAttempt[] {
+  return Array.from({ length: total }, (_, index) => ({
+    kind: 'rotation', id: `rotation-${index}`, index, status: index % wrongEvery === 0 ? 'error' : 'correct', errorCodes: index % wrongEvery === 0 ? ['rotation-angle'] : [],
+    title: `${index + 1}번`, prompt: '알파벳 R', expected: '↻', selected: '↺', explanation: '최종 모양에서 목표까지 보정이 필요했습니다.',
+    puzzle: { kind: 'letter', baseId: 'letter-R', transformId: index % 2 ? 'turn-right-90' : 'turn-180', letter: 'R', target: [0, 1, -1, 0], optimal: ['right', 'right'] },
+    submitted: ['right'], correction: ['right'], firstInefficientEvent: null,
+    events: Array.from({ length: 6 }, (_, event) => ({ index: event, action: 'right' as const, elapsedMs: event * 300, chargedClicks: event, remainingOptimal: 1, inefficient: false })),
+  }));
+}
+
+test('상세를 줄여도 도형 회전 유형별 완성 수는 전체 문제로 센다', () => {
+  const attempts = rotationAttempts(52, 4);
+  const payload = compactReviewPayload('rotation', attempts);
+  assert.equal(payload.summary.coverage, 'sampled');
+  assert.ok(payload.attempts.length < 52);
+  assert.ok(reviewPayloadBytes(payload) <= MAX_REVIEW_BYTES);
+  // index 0,4,8…만 틀렸고 모두 turn-180이다: 26문제 중 13문제 완성.
+  assert.deepEqual(getRotationTransformCounts(payload), { 'turn-180': [26, 13], 'turn-right-90': [26, 26] });
+  const reloaded = sanitizeReviewPayload(JSON.parse(JSON.stringify(payload)));
+  assert.deepEqual(reloaded, payload);
+});
+
+test('유형별 수가 없는 예전 기록은 상세가 온전할 때만 세고, 줄어든 기록은 계산하지 않는다', () => {
+  const strip = (value: ReturnType<typeof compactReviewPayload>) => {
+    const copy = structuredClone(value);
+    delete copy.summary.transformCounts;
+    return sanitizeReviewPayload(copy)!;
+  };
+  const full = strip(compactReviewPayload('rotation', rotationAttempts(8, 4)));
+  assert.equal(full.summary.transformCounts, undefined, '예전 기록의 저장 크기를 늘리지 않는다');
+  assert.deepEqual(getRotationTransformCounts(full), { 'turn-180': [4, 2], 'turn-right-90': [4, 4] });
+  assert.equal(getRotationTransformCounts(strip(compactReviewPayload('rotation', rotationAttempts(52, 4)))), null);
+});
+
+test('게임 간 순위는 세션을 많이 쌓은 게임보다 오류율이 높은 게임을 앞에 둔다', () => {
+  const nback = (id: number, wrong: number) => ({ id: `nback-${id}`, gameId: 'nback' as const, completedAt: new Date(Date.UTC(2026, 8, id)).toISOString(), detail: nbackSimulationDetail, review: compactReviewPayload('nback', Array.from({ length: 40 }, (_, index) => generic(index, index < wrong ? ['nback-miss'] : []))) });
+  const count = (id: number, wrong: number) => ({ id: `count-${id}`, gameId: 'count' as const, completedAt: new Date(Date.UTC(2026, 8, id)).toISOString(), detail: simulationDetail, review: compactReviewPayload('count', Array.from({ length: 10 }, (_, index) => generic(index, index < wrong ? ['count-side'] : []))) });
+  const summaries = aggregateReviewErrors([...Array.from({ length: 8 }, (_, id) => nback(id + 1, 1)), count(1, 5)]);
+  // 8판 반복된 2.5%보다 한 판이라도 50%가 앞이다.
+  assert.deepEqual(summaries.map(({ gameId, rate }) => [gameId, rate]), [['count', 50], ['nback', 2.5]]);
+});
+
+test('실전형에서 멈춘 판은 비교 제외 이유를 이름표에 남긴다', () => {
+  const session = { id: 'paused', gameId: 'rps' as const, completedAt: '2026-09-01T00:00:00.000Z', detail: { ...simulationDetail, visibilityPauses: 0, manualPauses: 2 }, review: compactReviewPayload('rps', [generic(0, ['rps-loss'])]) };
+  const context = getReviewAggregationContext(session);
+  assert.equal(context.comparable, false);
+  assert.match(context.label, /일시 정지로 비교 제외/);
 });

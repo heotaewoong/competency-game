@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { SessionResult } from './game-data.ts';
 import {
+  MAX_DETAILED_RESULTS,
   MAX_STORED_RESULTS,
   RESULTS_SOFT_BYTE_BUDGET,
+  countUniqueSessions,
   getStorageSafely,
   mergeSessionResults,
   persistSessionResults,
@@ -58,19 +60,63 @@ function bytes(value: unknown) {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
 }
 
-test('저장 결과 수는 최신 100개로 제한한다', () => {
-  assert.equal(MAX_STORED_RESULTS, 100);
+// 예전에는 점수까지 최신 100개만 남겨 101번째부터 오래된 기록이 말없이 사라졌다.
+// 이제 100개 기준은 용량이 큰 문항별 복습에만 적용하고 점수 줄은 600개까지 둔다.
+test('저장 결과 수는 최신 600개로 제한한다', () => {
+  assert.equal(MAX_STORED_RESULTS, 600);
   assert.equal(RESULTS_SOFT_BYTE_BUDGET, 3_500_000);
-  const input = Array.from({ length: 105 }, (_, index) => result(
+  const input = Array.from({ length: 605 }, (_, index) => result(
     `session-${index}`,
     new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
   ));
 
   const prepared = prepareSessionResultsForStorage(input);
 
-  assert.equal(prepared.storedResults.length, 100);
+  assert.equal(prepared.storedResults.length, 600);
   assert.equal(prepared.storedResults.some(({ id }) => id === 'session-0'), false);
-  assert.equal(prepared.storedResults.some(({ id }) => id === 'session-104'), true);
+  assert.equal(prepared.storedResults.some(({ id }) => id === 'session-604'), true);
+});
+
+test('101번째 판부터는 가장 오래된 판의 문항별 복습만 지우고 점수·설정·오류 통계는 남긴다', () => {
+  assert.equal(MAX_DETAILED_RESULTS, 100);
+  const input = Array.from({ length: 101 }, (_, index) => result(
+    `session-${index}`,
+    new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
+  ));
+
+  const prepared = prepareSessionResultsForStorage(input);
+  const oldest = prepared.storedResults.find(({ id }) => id === 'session-0');
+
+  assert.equal(prepared.storedResults.length, 101);
+  assert.equal(prepared.detailLimitSessions, 1);
+  assert.deepEqual(oldest?.review?.attempts, []);
+  assert.equal(oldest?.accuracy, 50);
+  assert.deepEqual(oldest?.detail, { sessionMode: '연습 모드' });
+  assert.deepEqual(oldest?.review?.summary.errorCounts, { 'rps-loss': 1 });
+  assert.equal(prepared.storedResults.find(({ id }) => id === 'session-1')?.review?.attempts.length, 1);
+  assert.equal(prepareSessionResultsForStorage(prepared.storedResults).detailLimitSessions, 0, '이미 정리한 판은 다시 알리지 않는다');
+});
+
+test('점수 600판과 24KiB 복습 100판을 함께 채워도 소프트 예산 안에 들어간다', () => {
+  const heavy = Array.from({ length: 600 }, (_, index) => {
+    const item = result(`session-${index}`, new Date(Date.UTC(2026, 0, 1, index)).toISOString());
+    item.detail = Object.fromEntries(Array.from({ length: 24 }, (_, key) => [`설정항목${key}`, '설정값 문자열']));
+    item.review!.attempts = Array.from({ length: 40 }, (_, attempt) => ({ ...item.review!.attempts[0], id: `a${attempt}`, index: attempt, prompt: '문'.repeat(100) }));
+    return item;
+  });
+  assert.ok(bytes(heavy[0].review) > 20_000);
+  const prepared = prepareSessionResultsForStorage(heavy);
+  assert.equal(prepared.storedResults.length, 600);
+  assert.equal(prepared.storedResults.filter(({ review }) => review?.attempts.length).length, 100);
+  assert.ok(bytes(prepared.storedResults) <= RESULTS_SOFT_BYTE_BUDGET);
+});
+
+test('합칠 때 보관 한도로 빠진 판 수를 셀 수 있다', () => {
+  const stored = Array.from({ length: MAX_STORED_RESULTS }, (_, index) => result(`session-${index}`, new Date(Date.UTC(2026, 0, index + 1)).toISOString()));
+  const added = result('new', '2030-01-01T00:00:00.000Z');
+  const merged = mergeSessionResults([added], stored, stored);
+  assert.equal(countUniqueSessions([added], stored, stored) - merged.length, 1);
+  assert.equal(merged.some(({ id }) => id === 'session-0'), false);
 });
 
 test('소프트 예산을 넘으면 오래된 복습 상세부터 줄이고 요약·오류 집계를 보존한다', () => {

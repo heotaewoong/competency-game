@@ -56,6 +56,7 @@ const rotationPuzzleKeys = new Set(['kind', 'baseId', 'transformId', 'letter', '
 const rotationEventKeys = new Set(['index', 'action', 'elapsedMs', 'chargedClicks', 'remainingOptimal', 'inefficient']);
 const reviewSummaryKeys = new Set([
   'attemptedCount', 'correctCount', 'neutralCount', 'reviewPointCount', 'errorCounts', 'omittedDetailCount', 'coverage',
+  'transformCounts',
 ]);
 const requiredAttemptTextKeys = ['id', 'title', 'prompt', 'expected', 'selected', 'explanation'] as const;
 const requiredSummaryNumberKeys = ['attemptedCount', 'correctCount', 'neutralCount', 'reviewPointCount', 'omittedDetailCount'] as const;
@@ -218,10 +219,19 @@ function isStrictErrorCounts(value: unknown) {
     && entries.every(([code, count]) => code.length > 0 && code.length <= 80 && isSafeCount(count));
 }
 
+function isStrictTransformCounts(value: unknown) {
+  if (!isRecord(value)) return false;
+  const entries = Object.entries(value);
+  return entries.length > 0 && entries.every(([id, counts]) => isRotationTransformId(id)
+    && Array.isArray(counts) && counts.length === 2
+    && isSafeCount(counts[0]) && counts[0] > 0 && isSafeCount(counts[1]) && counts[1] <= counts[0]);
+}
+
 function isStrictReviewSummary(value: unknown, requireComplete: boolean) {
   if (!isRecord(value) || !hasOnlyKeys(value, reviewSummaryKeys)) return false;
   if (requireComplete && !hasOwnKeys(value, [...requiredSummaryNumberKeys, 'errorCounts', 'coverage'])) return false;
   if (!requiredSummaryNumberKeys.every((key) => !Object.hasOwn(value, key) || isSafeCount(value[key]))) return false;
+  if (Object.hasOwn(value, 'transformCounts') && !isStrictTransformCounts(value.transformCounts)) return false;
   if (Object.hasOwn(value, 'errorCounts') && !isStrictErrorCounts(value.errorCounts)) return false;
   if (Object.hasOwn(value, 'coverage')
     && value.coverage !== 'full' && value.coverage !== 'sampled' && value.coverage !== 'legacy-unknown') return false;
@@ -372,7 +382,8 @@ export function createPracticeResultsBackup(results: readonly SessionResult[], n
     exportedAt: now.toISOString(),
     results: normalized.results,
   };
-  return JSON.stringify(stableJsonValue(backup), null, 2);
+  // 들여쓰기를 넣으면 크기가 두 배 가까이 늘어 앱이 만든 파일을 앱이 5MB 상한으로 거절할 수 있다.
+  return JSON.stringify(stableJsonValue(backup));
 }
 
 export function parsePracticeResultsBackup(raw: string): ParsePracticeResultsBackupResult {

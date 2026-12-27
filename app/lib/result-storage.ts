@@ -1,6 +1,10 @@
 import type { SessionResult } from './game-data';
+import { getRotationTransformCounts } from './review-data.ts';
 
-export const MAX_STORED_RESULTS = 100;
+/** 점수·설정·오류 통계 줄을 보관하는 최대 판 수. */
+export const MAX_STORED_RESULTS = 600;
+/** 용량이 큰 문항별 복습을 함께 보관하는 최근 판 수. 이보다 오래된 판은 점수와 통계만 남긴다. */
+export const MAX_DETAILED_RESULTS = 100;
 export const RESULTS_SOFT_BYTE_BUDGET = 3_500_000;
 
 export type SessionResultStorage = Pick<Storage, 'setItem'>;
@@ -20,6 +24,8 @@ export type PrepareSessionResultsOptions = {
 export type PreparedSessionResults = {
   storedResults: SessionResult[];
   detailPruned: number;
+  /** 최근 100판 보관 기준 때문에 이번에 문항별 복습을 지운 판 수. */
+  detailLimitSessions: number;
 };
 
 export type PersistSessionResultsResult = PreparedSessionResults & {
@@ -99,11 +105,21 @@ function serializedByteLength(results: readonly SessionResult[]) {
   return new TextEncoder().encode(JSON.stringify(results)).byteLength;
 }
 
+/** 합치기 전 서로 다른 기록 수. 보관 한도를 넘어 빠진 판 수를 사용자에게 알릴 때 쓴다. */
+export function countUniqueSessions(...collections: readonly (readonly SessionResult[])[]) {
+  return new Set(collections.flatMap((collection) => collection.map(({ id }) => id))).size;
+}
+
+export function countDetailedSessions(results: readonly SessionResult[]) {
+  return results.filter((result) => Boolean(result.review?.attempts.length)).length;
+}
+
 function pruneReviewAttempts(result: SessionResult) {
   const review = result.review;
   if (!review || review.attempts.length === 0) return 0;
 
   const prunedCount = review.attempts.length;
+  const transformCounts = getRotationTransformCounts(review);
   result.review = {
     ...review,
     attempts: [],
@@ -112,6 +128,7 @@ function pruneReviewAttempts(result: SessionResult) {
       errorCounts: { ...review.summary.errorCounts },
       omittedDetailCount: review.summary.omittedDetailCount + prunedCount,
       coverage: review.summary.coverage === 'full' ? 'sampled' : review.summary.coverage,
+      ...(transformCounts && Object.keys(transformCounts).length ? { transformCounts } : {}),
     },
   };
   return prunedCount;
@@ -130,11 +147,15 @@ export function prepareSessionResultsForStorage(
   const storedResults = newestResults(results);
   let detailPruned = 0;
 
+  const detailed = oldestFirstIndices(storedResults).filter((index) => Boolean(storedResults[index].review?.attempts.length));
+  const detailLimitSessions = Math.max(0, detailed.length - MAX_DETAILED_RESULTS);
+  for (const index of detailed.slice(0, detailLimitSessions)) detailPruned += pruneReviewAttempts(storedResults[index]);
+
   if (serializedByteLength(storedResults) <= softByteBudget) {
-    return { storedResults, detailPruned };
+    return { storedResults, detailPruned, detailLimitSessions };
   }
 
-  const detailIndices = oldestFirstIndices(storedResults).filter((index) => Boolean(storedResults[index].review?.attempts.length));
+  const detailIndices = detailed.slice(detailLimitSessions);
   let cursor = 0;
   let batchSize = 1;
   while (cursor < detailIndices.length) {
@@ -144,7 +165,7 @@ export function prepareSessionResultsForStorage(
     batchSize *= 2;
   }
 
-  return { storedResults, detailPruned };
+  return { storedResults, detailPruned, detailLimitSessions };
 }
 
 type WriteOutcome = 'stored' | 'quota-exceeded' | 'write-failed';
@@ -181,15 +202,16 @@ export function persistSessionResults(
   const prepared = prepareSessionResultsForStorage(results, options);
   let storedResults = prepared.storedResults;
   let detailPruned = prepared.detailPruned;
+  const { detailLimitSessions } = prepared;
   let summariesPruned = 0;
   let sessionsPruned = 0;
 
   let writeOutcome = tryWrite(storage, key, storedResults);
   if (writeOutcome === 'stored') {
-    return { storedResults, stored: true, detailPruned, summariesPruned, sessionsPruned };
+    return { storedResults, stored: true, detailPruned, detailLimitSessions, summariesPruned, sessionsPruned };
   }
   if (writeOutcome === 'write-failed') {
-    return { storedResults, stored: false, detailPruned, summariesPruned, sessionsPruned, reason: 'storage-write-failed' };
+    return { storedResults, stored: false, detailPruned, detailLimitSessions, summariesPruned, sessionsPruned, reason: 'storage-write-failed' };
   }
 
   const indices = oldestFirstIndices(storedResults);
@@ -203,10 +225,10 @@ export function persistSessionResults(
     }
     writeOutcome = tryWrite(storage, key, storedResults);
     if (writeOutcome === 'stored') {
-      return { storedResults, stored: true, detailPruned, summariesPruned, sessionsPruned };
+      return { storedResults, stored: true, detailPruned, detailLimitSessions, summariesPruned, sessionsPruned };
     }
     if (writeOutcome === 'write-failed') {
-      return { storedResults, stored: false, detailPruned, summariesPruned, sessionsPruned, reason: 'storage-write-failed' };
+      return { storedResults, stored: false, detailPruned, detailLimitSessions, summariesPruned, sessionsPruned, reason: 'storage-write-failed' };
     }
     batchSize *= 2;
   }
@@ -222,10 +244,10 @@ export function persistSessionResults(
     }
     writeOutcome = tryWrite(storage, key, storedResults);
     if (writeOutcome === 'stored') {
-      return { storedResults, stored: true, detailPruned, summariesPruned, sessionsPruned };
+      return { storedResults, stored: true, detailPruned, detailLimitSessions, summariesPruned, sessionsPruned };
     }
     if (writeOutcome === 'write-failed') {
-      return { storedResults, stored: false, detailPruned, summariesPruned, sessionsPruned, reason: 'storage-write-failed' };
+      return { storedResults, stored: false, detailPruned, detailLimitSessions, summariesPruned, sessionsPruned, reason: 'storage-write-failed' };
     }
     batchSize *= 2;
   }
@@ -241,10 +263,10 @@ export function persistSessionResults(
     sessionsPruned += removeCount;
     writeOutcome = tryWrite(storage, key, storedResults);
     if (writeOutcome === 'stored') {
-      return { storedResults, stored: true, detailPruned, summariesPruned, sessionsPruned };
+      return { storedResults, stored: true, detailPruned, detailLimitSessions, summariesPruned, sessionsPruned };
     }
     if (writeOutcome === 'write-failed') {
-      return { storedResults, stored: false, detailPruned, summariesPruned, sessionsPruned, reason: 'storage-write-failed' };
+      return { storedResults, stored: false, detailPruned, detailLimitSessions, summariesPruned, sessionsPruned, reason: 'storage-write-failed' };
     }
     batchSize *= 2;
   }
@@ -253,6 +275,7 @@ export function persistSessionResults(
     storedResults,
     stored: false,
     detailPruned,
+    detailLimitSessions,
     summariesPruned,
     sessionsPruned,
     reason: 'storage-write-failed',
