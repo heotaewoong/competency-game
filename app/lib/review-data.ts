@@ -108,8 +108,9 @@ const fallbackError: ReviewErrorMeta = {
 export const reviewErrorCatalog: Record<GameId, Record<string, ReviewErrorMeta>> = {
   rotation: {
     'rotation-angle': { label: '회전 각도 보정 필요', tip: '기준점 하나를 잡고 정사각형↔마름모 한 칸을 45°로 세어 보세요.' },
-    'rotation-reflection': { label: '반전 보정 필요', tip: '방향을 맞춘 뒤 기준점의 좌우·상하 순서가 거울상인지 확인하세요.' },
+    'rotation-reflection': { label: '반전 보정 필요', tip: '제출한 모양과 목표가 서로 거울상입니다. 반전을 빠뜨렸거나 한 번 더 넣지 않았는지 확인하세요.' },
     'rotation-mixed': { label: '회전·반전 혼합 보정', tip: '회전으로 방향을 맞춘 뒤 반전을 검산하고, 단계별 상태를 한 칸씩 확인하세요.' },
+    'rotation-order': { label: '누른 순서 확인 필요', tip: '같은 버튼을 반대 순서로 누르면 맞는 모양이 됩니다. 반전을 먼저 하면 그 뒤 회전이 거울 속에서 도는 셈이라 결과가 달라지니, 순서와 회전 방향을 먼저 정하세요.' },
     'rotation-redundant': { label: '불필요한 조작 포함', tip: '좌·우 왕복, 같은 반전 두 번, 되돌린 입력을 제출 전에 제거하세요.' },
     'rotation-editing': { label: '지움·초기화로 조작 소모', tip: '입력 전에 기준점과 변환 순서를 짧게 정한 뒤 조작하세요.' },
     'rotation-budget': { label: '20회 조작 소진', tip: '처음 2~3초는 방향과 거울상 여부를 정하는 데 쓰고, 취소 조작을 줄이세요.' },

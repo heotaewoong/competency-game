@@ -4,8 +4,11 @@ export type RotationContentMode = 'letters' | 'tiles' | 'mixed';
 export type RotationPuzzleKind = 'letter' | 'tiles';
 export const ROTATION_PHASE_END_MIN_EXPOSURE_MS = 1000;
 
-export function shouldScoreRotationPhaseEnd(exposureMs: number) {
-  return Number.isFinite(exposureMs) && exposureMs >= ROTATION_PHASE_END_MIN_EXPOSURE_MS;
+// 실전형 정확도의 분모는 '제출한 문제'다. 구간이 끝날 때 풀고 있던 문제는 오답이 아니라 미완료로 따로 센다.
+// 단, 그 구간에서 한 문제도 제출하지 않았다면 열려 있던 문제를 시간 초과 오답으로 넣는다.
+// 3분을 통째로 비워도 나머지 구간만으로 정확도가 높게 나오는 일을 막기 위해서다.
+export function shouldScoreRotationPhaseEnd(exposureMs: number, submittedInPhase = 0) {
+  return submittedInPhase === 0 && Number.isFinite(exposureMs) && exposureMs >= ROTATION_PHASE_END_MIN_EXPOSURE_MS;
 }
 export type RotationTransformGroupId =
   | 'turn-45'
@@ -277,8 +280,27 @@ export function shortestRotationCorrection(
   return [];
 }
 
+export type RotationErrorCode = 'rotation-angle' | 'rotation-reflection' | 'rotation-mixed' | 'rotation-order';
+
+// 거울상 여부는 행렬식 부호로만 정한다. 최소 보정 경로로 정하면 180° 차이가 좌우+상하 반전으로 잡혀 반전 실수로 보인다.
+export function classifyRotationError(puzzle: Pick<RotationPuzzle, 'kind' | 'pattern' | 'letter' | 'target'>, sequence: readonly RotationOpId[]): RotationErrorCode {
+  const submitted = matrixForRotationSequence(sequence);
+  const isTurn = (id: RotationOpId) => id === 'left' || id === 'right';
+  const targetSignature = rotationVisualSignature(puzzle, puzzle.target);
+  if (sequence.some(isTurn) && sequence.some((id) => !isTurn(id))
+    && rotationVisualSignature(puzzle, matrixForRotationSequence([...sequence].reverse())) === targetSignature) return 'rotation-order';
+  const determinant = ([a, b, c, d]: RotationMatrix) => a * d - b * c;
+  if (determinant(submitted) * determinant(puzzle.target) > 0) return 'rotation-angle';
+  return shortestRotationCorrection(puzzle, submitted, puzzle.target).some(isTurn) ? 'rotation-mixed' : 'rotation-reflection';
+}
+
 function nextRandom(seed: number) {
   return (Math.imul(seed || 1, 1664525) + 1013904223) >>> 0;
+}
+
+// 이 난수는 아래 비트의 주기가 짧다(아래 3비트는 8번마다 반복). 고를 때는 위쪽 비트를 쓴다.
+function randomIndex(state: number, length: number) {
+  return Math.floor((state / 4294967296) * length);
 }
 
 function transformStates() {
@@ -306,7 +328,7 @@ function baseFor(kind: RotationPuzzleKind, seed: number, selectedLetters: readon
     const letter = available[seed % available.length];
     return { kind, baseId: `letter-${letter}`, letter };
   }
-  const tile = tilePatterns[seed % tilePatterns.length];
+  const tile = tilePatterns[randomIndex(seed, tilePatterns.length)];
   return { kind, baseId: tile.id, pattern: [...tile.pattern] };
 }
 
@@ -321,7 +343,7 @@ function shuffledRotationTransforms(transforms: readonly RotationTransformDefini
   let state = seed || 1;
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
     state = nextRandom(state + index);
-    const swapIndex = state % (index + 1);
+    const swapIndex = randomIndex(state, index + 1);
     [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
   }
   return shuffled;
@@ -338,14 +360,29 @@ export function buildRotationPuzzles(
   const used = new Set<string>();
   let state = seed || 1;
   const transformPool = [...new Set(selectedTransforms)].filter(isRotationTransformId).map(rotationTransformDefinition);
-  const availableTransforms = shuffledRotationTransforms(transformPool.length ? transformPool : rotationTransformDefinitions, seed);
+  const availableTransforms = transformPool.length ? transformPool : rotationTransformDefinitions;
+  // 알파벳과 격자는 변환 순서를 따로 갖는다. 각자 선택한 변환을 한 번씩 다 쓰면 다시 섞는다.
+  const transformBags: Record<RotationPuzzleKind, RotationTransformDefinition[]> = { letter: [], tiles: [] };
+  const transformUses = new Map<RotationTransformId, number>();
+  let shuffleState = seed || 1;
+  let previousTransformId: RotationTransformId | null = null;
+  const drawTransform = (kind: RotationPuzzleKind) => {
+    if (!transformBags[kind].length) {
+      shuffleState = nextRandom(shuffleState + 1);
+      transformBags[kind] = shuffledRotationTransforms(availableTransforms, shuffleState);
+    }
+    // 바로 앞 문제와 같은 변환은 피하고, 이번 세션에 덜 나온 변환을 먼저 낸다.
+    const cost = (definition: RotationTransformDefinition) => (transformUses.get(definition.id) ?? 0) + (definition.id === previousTransformId ? 1000 : 0);
+    const next = transformBags[kind].reduce((best, definition) => cost(definition) < cost(best) ? definition : best);
+    transformBags[kind] = transformBags[kind].filter((definition) => definition !== next);
+    transformUses.set(next.id, (transformUses.get(next.id) ?? 0) + 1);
+    previousTransformId = next.id;
+    return next;
+  };
 
   for (let index = 0; index < count; index += 1) {
     const kind = kindFor(index, mode);
-    // 혼합 모드에서는 같은 변환을 알파벳과 격자에 연속 배정한다.
-    // 선택 유형 수가 짝수여도 특정 변환이 한 콘텐츠에만 고정되지 않는다.
-    const transformIndex = mode === 'mixed' ? Math.floor(index / 2) : index;
-    const targetState = availableTransforms[transformIndex % availableTransforms.length];
+    const targetState = drawTransform(kind);
     let puzzle: RotationPuzzle | null = null;
     for (let attempt = 0; attempt < 40 && !puzzle; attempt += 1) {
       state = nextRandom(state + index + attempt);

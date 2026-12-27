@@ -33,6 +33,7 @@ import {
   ROTATION_PHASE_END_MIN_EXPOSURE_MS,
   ROTATION_TRANSFORM_IDS,
   buildRotationPuzzles,
+  classifyRotationError,
   canonicalRotationLetters,
   canonicalRotationTransformIds,
   matrixForRotationSequence,
@@ -79,7 +80,7 @@ import {
   type AppointmentOutcome,
   type AppointmentTrial,
 } from '../lib/appointment-game';
-import { buildPathPuzzles, createPathSessionScore, finalizePathTrialScore, nextFenceValue, pathPuzzleMeta, simulatePath, type Fence, type PathFocus, type Side, type Vehicle } from '../lib/path-game';
+import { buildPathPuzzles, createPathSessionScore, describePathMisses, finalizePathTrialScore, nextFenceValue, pathMinimumClicks, pathPuzzleMeta, pathRouteResults, pathSideLabel as edgeSideLabel, type Fence, type PathFocus, type Side, type Vehicle } from '../lib/path-game';
 import { buildPotionTrials, describePotionDecision, evaluatePotionEvidenceDecision, POTION_INGREDIENTS, POTION_RECIPE_COMBOS, potionCoach, potionRecipeExposure, recordVisiblePotionOutcome, summarizePotionDecisions, summarizePotionPerformance, type PotionComboSize, type PotionDecisionRecord } from '../lib/potion-game';
 import { buildNumberRounds, classifyNumberInputError, describeNumberError, numberExpected, numberParticle, numberRoundPosition, numberRuleSentence, summarizeNumberRounds, type NumberFocus, type NumberInputError, type NumberTimingAttempt } from '../lib/number-game';
 import {
@@ -1326,7 +1327,7 @@ const focusedOptionSets: Partial<Record<GameId, { title: string; description: st
       { value: 'crossing-only', label: '교차쌍 집중', description: '쌍마다 기본 1회전' },
       { value: 'parallel-only', label: '평행쌍 집중', description: '쌍마다 기본 2회전' },
       { value: 'mixed-pairs', label: '교차+평행', description: '두 관계가 섞인 복합판' },
-      { value: 'parallel-first', label: '평행 먼저', description: '평행 경로를 먼저 고정하는 꼬인 판' },
+      { value: 'parallel-first', label: '평행 먼저', description: 'T>B라 평행 경로부터 고정하는 꼬인 판' },
     ],
   },
   potion: {
@@ -1400,7 +1401,7 @@ function FocusedPracticeOptions({ gameId, value, onChange }: { gameId: GameId; v
       <div className="focused-practice-grid" role="radiogroup" aria-label={definition.title}>
         {options.map((option, index) => <button type="button" role="radio" aria-checked={selected === option.value} tabIndex={selected === option.value ? 0 : -1} className={selected === option.value ? 'active' : ''} key={option.value} onClick={() => select(option.value)} onKeyDown={(event) => navigateOption(event, index)}><b>{option.label}</b><small>{option.description}</small></button>)}
       </div>
-      {gameId === 'path' && <div className="path-focus-formula" aria-label="길 만들기 유형 계산법"><span><b>T = B</b><small>기본형</small></span><span><b>T &lt; B</b><small>공유형</small></span><span><b>T &gt; B</b><small>우회형</small></span><p><b>B 계산</b> 교차쌍 × 1 + 평행쌍 × 2 · 직진쌍 × 0</p><p><b>조작 수</b> 공개 화면에는 클릭 가능 횟수가 있지만 정확한 차감·복원 규칙은 확인되지 않아, 이 도구는 제한 대신 실제 조작 수를 기록합니다.</p></div>}
+      {gameId === 'path' && <div className="path-focus-formula" aria-label="길 만들기 유형 계산법"><span><b>T = B</b><small>기본형</small></span><span><b>T &lt; B</b><small>공유형</small></span><span><b>T &gt; B</b><small>우회형</small></span><p><b>B 계산</b> 교차쌍 × 1 + 평행쌍 × 2 · 직진쌍 × 0</p><p><b>조작 수</b> 공개 화면에는 클릭 가능 횟수가 있지만 정확한 차감·복원 규칙은 확인되지 않아, 이 도구는 제한 대신 실제 조작 수와 더 누른 횟수를 기록합니다. JOBDA 공식 글은 울타리와 클릭 횟수를 모두 최소로 쓰라고 안내합니다. <a href="https://www.jobda.im/info/406" target="_blank" rel="noreferrer">공식 글 보기 ↗</a></p></div>}
       {gameId === 'path' && <details className="path-type-index"><summary><span><b>12개 대표 조합표</b><small>비공식 개인 공략의 유형을 독립 훈련용으로 정리</small></span><i aria-hidden="true" /></summary><div>
         <section><b>기본 · T=B</b><p><span>C3 · T3</span><span>P2 · T4</span><span>C1P2 · T5</span><span>C2P1 · T4</span></p></section>
         <section><b>공유 · T&lt;B</b><p><span>C2P1 · T2</span><span>C2P1 · T3</span><span>P3 · T5</span><span>C1P2 · T3</span></p></section>
@@ -1424,7 +1425,7 @@ function SimulationPreset({ gameId }: { gameId: GameId }) {
           <div><dt>도움 표시</dt><dd>미리보기·정답 해설 숨김 · 정오 신호 표시</dd></div>
           <div><dt>결과 확인</dt><dd>앱 훈련값 최대 1초 · 단계 종료 우선</dd></div>
         </dl>
-        <p>2023 개발사 영상은 전체 약 6분, 2024 JAINWON 공개 기업자료는 4분으로 서로 다릅니다. 이 도구의 단계별 3분은 6분을 같은 길이로 나눈 독립 훈련값입니다. 문항마다 다시 주어지는 20회 조작 한도도 범위가 공개되지 않은 자체값이며, 실제 응시에서는 기업 초대 안내를 우선하세요.</p>
+        <p>2023 개발사 영상은 전체 약 6분, 2024 JAINWON 공개 기업자료는 4분으로 서로 다릅니다. 이 도구의 단계별 3분은 6분을 같은 길이로 나눈 독립 훈련값입니다. 문항마다 다시 주어지는 20회 조작 한도도 범위가 공개되지 않은 자체값이며, 실제 응시에서는 기업 초대 안내를 우선하세요. 단계가 끝날 때 풀고 있던 문제는 오답으로 치지 않고 미완료로 따로 적습니다.</p>
       </section>
     );
   }
@@ -1485,7 +1486,7 @@ function SimulationPreset({ gameId }: { gameId: GameId }) {
         {gameId === 'mouse' && <><div><dt>색별 판단</dt><dd>{config.quantity * 2}회 · 라운드마다 빨강·파랑 각 1회</dd></div><div><dt>훈련용 중간 제시</dt><dd>빈칸 {MOUSE_BLANK_MS / 1000}초 · 고양이 {MOUSE_CATS_MS / 1000}초 · 색 {MOUSE_HIGHLIGHT_MS / 1000}초</dd></div><div><dt>훈련용 응답 제한</dt><dd>색마다 {formatPace(Math.max(4000, config.paceMs * 4))}</dd></div></>}
         <div><dt>도움 표시</dt><dd>{gameId === 'potion' ? '해설 숨김 · 학습에 필요한 제조 결과 표시' : gameId === 'count' || gameId === 'mouse' ? '해설 숨김 · 정오 신호 표시' : '숨김'}</dd></div>
       </dl>
-      {gameId === 'path' && <p>2023 개발사 영상은 경로가 맞더라도 목표보다 많은 울타리를 쓰면 감점된다고 설명합니다. 비공개 감점식은 흉내 내지 않고 경로 성공과 목표 울타리 일치를 별도 기록하며, 클릭 제한 대신 전체 조작 수를 남깁니다.</p>}
+      {gameId === 'path' && <p>2023 개발사 영상은 경로가 맞더라도 목표보다 많은 울타리를 쓰면 감점된다고 설명합니다. 비공개 감점식은 흉내 내지 않고 경로 성공과 목표 울타리 일치를 별도 기록하며, 클릭 제한 대신 전체 조작 수와 더 누른 횟수를 남깁니다. 배치를 끝냈어도 제한시간 안에 경로 확인을 눌러야 인정됩니다.</p>}
       <p>공개된 라운드·판정·조작 순서를 유지합니다. 공개 튜토리얼 화면에서 확인한 분량은 이 버전의 연습 프로필에만 적용하며 현행 기업 초대의 총문항을 보장하지 않습니다. 그 밖의 공개되지 않은 수량·시간·채점식은 독립 훈련값이며 JOBDA 공식 모의검사나 동일 문항을 뜻하지 않습니다.</p>
     </section>
   );
@@ -1633,7 +1634,7 @@ function RotationPracticeOptions({ value, onChange }: { value: RotationPreferenc
             ))}
           </div>
         </details>
-        <p><b>표기</b> L/R = 왼쪽/오른쪽 45° 회전, LR/UD = 좌우/상하 반전. 알파벳·격자 혼합은 같은 변환을 두 문제씩 짝지어 순환합니다. 선택한 {value.selectedTransforms.length}개 변환을 두 형식에서 모두 보려면 최소 {value.selectedTransforms.length * 2}문항을 설정하세요. 마지막 1개 유형은 해제되지 않습니다.</p>
+        <p><b>표기</b> L/R = 왼쪽/오른쪽 45° 회전, LR/UD = 좌우/상하 반전. 알파벳·격자 혼합은 두 형식의 변환 순서를 따로 섞습니다. 선택한 {value.selectedTransforms.length}개 변환을 두 형식에서 모두 보려면 최소 {value.selectedTransforms.length * 2}문항을 설정하세요. 마지막 1개 유형은 해제되지 않습니다.</p>
       </fieldset>
       <label className="rotation-preview-setting"><span><b>단계별 과정 미리보기</b><small>각 조작 뒤의 모양을 저장하고 앞뒤 이동·자동 재생으로 확인합니다</small></span><input type="checkbox" checked={value.showPreview} onChange={(event) => onChange({ ...value, showPreview: event.target.checked })} /><i aria-hidden="true" /></label>
       <RotationStrategyGuide />
@@ -1886,6 +1887,7 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
   const coaching = resultCoaching(result);
   const rotationDetail = result.gameId === 'rotation' ? [
     ['풀이 수', result.detail?.attemptCount ?? 0],
+    ...(typeof result.detail?.unfinishedCount === 'number' ? [['단계 종료 시 미완료', `${result.detail.unfinishedCount}문제`]] : []),
     ['조작 효율', result.detail?.clickEfficiency ?? '—'],
     ['평균 추가 단계', result.detail?.averageExtraClicks === '—' ? '—' : `${result.detail?.averageExtraClicks ?? 0}회`],
     ['알파벳 정확도', result.detail?.letterAccuracy ?? '—'],
@@ -1926,9 +1928,14 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
   ] : [];
   const pathDetail = result.gameId === 'path' ? [
     ['경로 연결 완료', `${result.detail?.functionalCompleted ?? 0} / ${trialCount}`],
-    ['수정 후 최대득점', result.detail?.correctedAfterRetry ?? 0],
-    ['중간 오답 제출', result.detail?.attemptErrors ?? 0],
+    ...(typeof result.detail?.connectedUnsubmitted === 'number' && result.detail.connectedUnsubmitted > 0 ? [['연결했지만 확인 안 누름', result.detail.connectedUnsubmitted]] : []),
+    // 실전형은 다시 고칠 기회가 없어 아래 두 값이 늘 0이다.
+    ...(mode === 'practice' ? [
+      ['수정 후 최대득점', result.detail?.correctedAfterRetry ?? 0],
+      ['고쳐야 했던 확인', result.detail?.attemptErrors ?? 0],
+    ] : []),
     ['전체 조작', result.detail?.clicks ?? 0],
+    ...(typeof result.detail?.extraClicks === 'number' || typeof result.detail?.extraClicks === 'string' ? [['더 누른 횟수', result.detail.extraClicks]] : []),
   ] : [];
   const appointmentDetail = result.gameId === 'appointment' ? appointmentResultDetail(result.detail) : null;
   const mouseDetail = result.gameId === 'mouse' ? [
@@ -1957,7 +1964,7 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
     ? potionCoach({ evidenceTrials: potionEvidenceTrials, evidenceRate: potionEvidenceRate, timeouts: Number(result.detail?.timeouts ?? 0), evidenceOpposed: Number(result.detail?.evidenceOpposed ?? 0), weakOpposed: result.review?.summary.errorCounts['potion-weak-opposed'] ?? 0 })
     : null;
   const accuracyLabel = potionUsesEvidenceScore ? '근거 정렬률' : result.gameId === 'potion' ? '결과 적중률' : result.gameId === 'path' ? '첫 제출 최대득점률' : '정확도';
-  const errorLabel = potionUsesEvidenceScore ? '근거 반대·무응답' : result.gameId === 'potion' ? '결과 미적중' : result.gameId === 'path' ? '최대득점 미달' : '오류';
+  const errorLabel = potionUsesEvidenceScore ? '근거 반대·무응답' : result.gameId === 'potion' ? '결과 미적중' : result.gameId === 'path' ? '첫 제출 최대득점 미달' : '오류';
   const responseTimeLabel = result.gameId === 'path' ? '경로 연결 중앙시간' : '중앙 반응';
   const coachTitle = potionCoaching?.title ?? (coaching
     ? coaching.title
@@ -1992,11 +1999,11 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
       </div>
       {result.medianRt > 0 && <aside id="result-time-note" className="result-time-note" aria-label="시간 기록 안내"><p>시간값은 응답·풀이 기록의 중앙값이며 전체 진행시간이 아닙니다. 기기·화면·입력 방식에 영향을 받으니 비슷한 환경에서 비교하세요. 기기 지연은 따로 보정하지 않습니다.</p></aside>}
       {numberDetail.length === 0 && <aside id="result-consistency-note" className="result-time-note" aria-label="일관성 안내"><p>{consistency.note}</p></aside>}
-      {rotationDetail.length > 0 && <aside className="rotation-result-detail" aria-label="도형 회전 상세 결과"><b>도형 회전 상세</b><dl>{rotationDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>조작 효율은 정답 문제의 최소 단계 수를 회전·반전·지움·초기화에 실제 사용한 조작 수로 나눈 연습 지표입니다.</p></aside>}
+      {rotationDetail.length > 0 && <aside className="rotation-result-detail" aria-label="도형 회전 상세 결과"><b>도형 회전 상세</b><dl>{rotationDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>조작 효율은 정답 문제의 최소 단계 수를 회전·반전·지움·초기화에 실제 사용한 조작 수로 나눈 연습 지표입니다.{typeof result.detail?.unfinishedCount === 'number' ? ' 정확도는 제출한 문제로만 계산하고, 단계가 끝날 때 풀고 있던 문제는 미완료로 따로 셉니다. 한 단계에서 하나도 제출하지 않았다면 열려 있던 문제를 오류로 셉니다.' : ''}</p></aside>}
       {nbackDetail.length > 0 && <aside className="rotation-result-detail nback-result-detail" aria-label="도형 순서 상세 결과"><b>도형 순서 상세</b><dl>{nbackDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>{result.detail?.nbackTask === 'n2' ? '정확도는 응답 유형별 채점 문항을 기준으로 계산합니다.' : '2번째 전 정확도와 다름 판단 정확도는 이번에 푼 라운드를 모두 합친 값입니다. 2번째 전과 3번째 전이 둘 다 같은 문제는 정답이 둘이 되므로 내지 않습니다.'}</p></aside>}
       {potionDetail.length > 0 && <aside className="rotation-result-detail potion-result-detail" aria-label="마법약 판단 상세 결과"><b>판단 품질과 실제 결과를 분리했습니다</b><dl>{potionDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>근거 정렬률은 같은 조합에서 그때까지 더 많이 나온 색을 고른 비율입니다. 아무렇게나 찍으면 50% 안팎입니다. 결과가 확률로 정해지니 근거대로 잘 골라도 실제 색 적중률은 평균 60%를 넘기 어렵고, 빗나간 결과는 판단 오류가 아닙니다.</p></aside>}
       {numberDetail.length > 0 && <aside className="rotation-result-detail" aria-label="숫자 누르기 상세 결과"><b>라운드별로 나눠 봤습니다</b><dl>{numberDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>시간과 일관성은 맞힌 문제만으로 계산합니다. 1R은 한 번, 2R은 열 번 누르니 두 라운드 시간을 서로 비교하지는 마세요.</p></aside>}
-      {pathDetail.length > 0 && <aside className="rotation-result-detail path-result-detail" aria-label="길 만들기 상세 결과"><b>첫 제출과 최종 해결을 분리했습니다</b><dl>{pathDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>첫 제출 최대득점률은 첫 확인에서 모든 차량이 도착하고 목표 울타리 수도 맞은 문제만 계산합니다. 연습에서 고쳐 푼 문제는 경로 연결 완료와 수정 후 최대득점에 따로 남깁니다.</p></aside>}
+      {pathDetail.length > 0 && <aside className="rotation-result-detail path-result-detail" aria-label="길 만들기 상세 결과"><b>첫 제출과 최종 해결을 분리했습니다</b><dl>{pathDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>첫 제출 최대득점률은 첫 확인에서 모든 차량이 도착하고 목표 울타리 수도 맞은 문제만 계산합니다. 연습에서 고쳐 푼 문제는 경로 연결 완료와 수정 후 최대득점에 따로 남깁니다.{result.detail?.extraClicks !== undefined ? ` 더 누른 횟수는 최대득점을 낸 문제에서 그 배치에 꼭 필요한 클릭보다 더 누른 합계입니다. 칸을 눌러 바꾸는 작은 화면에서는 ${'\\'} 울타리 하나를 2회로 봅니다.` : ''}</p></aside>}
       {appointmentDetail && <aside className="rotation-result-detail appointment-result-detail" aria-label="약속 정하기 상세 결과"><b>유형별로 확인하세요</b><dl>{appointmentDetail.rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>{appointmentDetail.note}</p></aside>}
       {mouseDetail.length > 0 && <aside className="rotation-result-detail mouse-result-detail" aria-label="고양이 술래잡기 상세 결과"><b>판단과 확신을 함께 확인하세요</b><dl>{mouseDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>{mouseAdvice ? `${mouseAdvice} ` : ''}둘 중 하나를 고르는 판단이라 찍어도 약 50%는 맞습니다. 확신도 지표는 이 앱이 계산한 값이고, 실제 검사에서 확신도를 점수에 어떻게 쓰는지는 공개되지 않았습니다.</p></aside>}
       {visibilityPauses > 0 && <aside className="result-storage-notice result-comparison-notice" role="status"><b>탭 이탈 {visibilityPauses}회 · 참고용 기록</b><p>다른 탭에 있던 시간은 제외했으며, 공정한 비교를 위해 이 결과는 동일 설정 최고 기록 계산에 포함하지 않습니다.</p></aside>}
@@ -2206,7 +2213,7 @@ function RotationShape({ puzzle, matrix, label }: { puzzle: Pick<RotationPuzzle,
     previous.current = matrix;
     const el = shapeRef.current;
     if (!el || from.join(',') === key || typeof el.animate !== 'function') return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (document.documentElement.dataset.motion === 'reduce' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const frames = rotationMotion(from, matrix);
     if (frames) el.animate(frames, { duration: 380, easing: 'cubic-bezier(.3,.7,.25,1)' });
   }, [key, matrix]);
@@ -2219,11 +2226,18 @@ function RotationShape({ puzzle, matrix, label }: { puzzle: Pick<RotationPuzzle,
   );
 }
 
+const rotationWrongMessage: Record<ReturnType<typeof classifyRotationError>, string> = {
+  'rotation-angle': '모양이 다릅니다. 거울상 여부는 맞았으니 돌린 방향과 45° 칸 수를 다시 세어 보세요.',
+  'rotation-reflection': '모양이 다릅니다. 거울상 여부가 반대라 반전이 한 번 빠졌거나 더 들어갔습니다.',
+  'rotation-mixed': '모양이 다릅니다. 거울상 여부와 각도를 모두 다시 확인하세요.',
+  'rotation-order': '모양이 다릅니다. 같은 버튼을 반대 순서로 누르면 맞습니다. 누른 순서와 회전 방향을 확인하세요.',
+};
+
 function rotationSequenceText(sequence: readonly RotationOpId[]) {
   return sequence.length ? sequence.map((id) => rotationOperation(id).short).join('  ') : '입력 없음';
 }
 
-function RotationProcessPreview({ puzzle, sequence, frames, currentStep, playing, source, canShowOptimal, reducedMotion, onStepChange, onPlayingChange, onSourceChange }: {
+function RotationProcessPreview({ puzzle, sequence, frames, currentStep, playing, source, canShowOptimal, reducedMotion, guidedPacing, onStepChange, onPlayingChange, onSourceChange }: {
   puzzle: RotationPuzzle;
   sequence: readonly RotationOpId[];
   frames: readonly RotationMatrix[];
@@ -2232,6 +2246,7 @@ function RotationProcessPreview({ puzzle, sequence, frames, currentStep, playing
   source: RotationReplaySource;
   canShowOptimal: boolean;
   reducedMotion: boolean;
+  guidedPacing: boolean;
   onStepChange: (step: number) => void;
   onPlayingChange: (playing: boolean) => void;
   onSourceChange: (source: RotationReplaySource) => void;
@@ -2258,24 +2273,30 @@ function RotationProcessPreview({ puzzle, sequence, frames, currentStep, playing
     onStepChange(Math.max(0, Math.min(step, sequence.length)));
   }
 
+  // 마우스·터치로 누른 뒤에는 1~4, Enter 단축키가 바로 먹도록 초점을 돌려준다.
+  // 키보드로 누른 경우(detail 0)는 같은 버튼을 이어 누를 수 있게 초점을 그대로 둔다.
+  function returnFocusAfterPointer(event: React.MouseEvent<HTMLElement>) {
+    if (event.detail > 0) restoreGameShortcutFocus(event.currentTarget);
+  }
+
   return (
     <section className="rotation-process-preview" aria-labelledby="rotation-process-title">
       <header className="rotation-process-head">
         <div><b id="rotation-process-title">{canShowOptimal ? '풀이 과정 비교' : '내 입력 과정'}</b><small>{canShowOptimal ? '내 풀이와 채점 후 공개된 최소 조작 과정을 비교합니다.' : '정답은 공개하지 않고 현재 입력한 순서만 재생합니다.'}</small></div>
         {canShowOptimal && (
           <div className="rotation-replay-source" role="group" aria-label="재생할 풀이 선택">
-            <button type="button" data-game-shortcut-ignore aria-pressed={source === 'mine'} onClick={() => onSourceChange('mine')}>내 풀이</button>
-            <button type="button" data-game-shortcut-ignore aria-pressed={source === 'optimal'} onClick={() => onSourceChange('optimal')}>최소 조작</button>
+            <button type="button" data-game-shortcut-ignore aria-pressed={source === 'mine'} onClick={(event) => { onSourceChange('mine'); returnFocusAfterPointer(event); }}>내 풀이</button>
+            <button type="button" data-game-shortcut-ignore aria-pressed={source === 'optimal'} onClick={(event) => { onSourceChange('optimal'); returnFocusAfterPointer(event); }}>최소 조작</button>
           </div>
         )}
       </header>
       <div className="rotation-process-status" aria-live="polite" aria-atomic="true"><span>{source === 'optimal' ? '최소 과정' : '현재 풀이'}</span><b>{status}</b></div>
       <div className="rotation-process-controls" role="group" aria-label="과정 재생 조작">
-        <button type="button" data-game-shortcut-ignore onClick={() => move(0)} disabled={currentStep === 0 || sequence.length === 0}><span aria-hidden="true">|‹</span><b>처음</b></button>
-        <button type="button" data-game-shortcut-ignore onClick={() => move(currentStep - 1)} disabled={currentStep === 0 || sequence.length === 0}><span aria-hidden="true">‹</span><b>이전</b></button>
-        <button type="button" data-game-shortcut-ignore className="is-play" aria-pressed={playing} title={reducedMotion ? '움직임 줄이기 설정에 따라 자동 재생을 끄며, 이전·다음 단계는 수동으로 확인할 수 있습니다.' : undefined} onClick={() => onPlayingChange(!playing)} disabled={sequence.length === 0 || reducedMotion}><span aria-hidden="true">{playing ? 'Ⅱ' : '▶'}</span><b>{reducedMotion ? '재생 꺼짐' : playing ? '일시정지' : currentStep >= sequence.length ? '다시 재생' : '재생'}</b></button>
-        <button type="button" data-game-shortcut-ignore onClick={() => move(currentStep + 1)} disabled={currentStep >= sequence.length}><span aria-hidden="true">›</span><b>다음</b></button>
-        <button type="button" data-game-shortcut-ignore onClick={() => move(sequence.length)} disabled={currentStep >= sequence.length}><span aria-hidden="true">›|</span><b>끝</b></button>
+        <button type="button" data-game-shortcut-ignore onClick={(event) => { move(0); returnFocusAfterPointer(event); }} disabled={currentStep === 0 || sequence.length === 0}><span aria-hidden="true">|‹</span><b>처음</b></button>
+        <button type="button" data-game-shortcut-ignore onClick={(event) => { move(currentStep - 1); returnFocusAfterPointer(event); }} disabled={currentStep === 0 || sequence.length === 0}><span aria-hidden="true">‹</span><b>이전</b></button>
+        <button type="button" data-game-shortcut-ignore className="is-play" aria-pressed={playing} title={reducedMotion ? '움직임 줄이기 설정에 따라 자동 재생을 끄며, 이전·다음 단계는 수동으로 확인할 수 있습니다.' : undefined} onClick={(event) => { onPlayingChange(!playing); returnFocusAfterPointer(event); }} disabled={sequence.length === 0 || reducedMotion}><span aria-hidden="true">{playing ? 'Ⅱ' : '▶'}</span><b>{reducedMotion ? '재생 꺼짐' : playing ? '일시정지' : currentStep >= sequence.length ? '다시 재생' : '재생'}</b></button>
+        <button type="button" data-game-shortcut-ignore onClick={(event) => { move(currentStep + 1); returnFocusAfterPointer(event); }} disabled={currentStep >= sequence.length}><span aria-hidden="true">›</span><b>다음</b></button>
+        <button type="button" data-game-shortcut-ignore onClick={(event) => { move(sequence.length); returnFocusAfterPointer(event); }} disabled={currentStep >= sequence.length}><span aria-hidden="true">›|</span><b>끝</b></button>
       </div>
       <div ref={trackRef} className="rotation-process-track" tabIndex={0} aria-label="시작부터 8단계까지의 도형 변화. 가로로 스크롤할 수 있습니다.">
         <ol>
@@ -2293,7 +2314,7 @@ function RotationProcessPreview({ puzzle, sequence, frames, currentStep, playing
                   aria-current={active ? 'step' : undefined}
                   aria-label={available ? index === 0 ? '시작 모양 보기' : `${index}단계 ${stepOperation?.label} 적용 모양 보기` : `${index}단계 비어 있음`}
                   disabled={!available}
-                  onClick={() => move(index)}
+                  onClick={(event) => { move(index); returnFocusAfterPointer(event); }}
                 >
                   <span>{index === 0 ? '시작' : `${index}단계`}</span>
                   {available ? <RotationShape puzzle={puzzle} matrix={frames[index]} label={index === 0 ? '과정 시작 모양' : `${index}단계 누적 변환 모양`} /> : <i aria-hidden="true">{index}</i>}
@@ -2304,7 +2325,7 @@ function RotationProcessPreview({ puzzle, sequence, frames, currentStep, playing
           })}
         </ol>
       </div>
-      <p className="rotation-process-note">과정 재생은 조작 20회에 포함되지 않지만 문제 제한시간은 계속 흐릅니다.</p>
+      <p className="rotation-process-note">{canShowOptimal ? '채점이 끝나 제한시간이 멈췄습니다. 천천히 비교해도 됩니다.' : guidedPacing ? '과정 재생은 조작 20회에 포함되지 않습니다.' : '과정 재생은 조작 20회에 포함되지 않지만 문제 제한시간은 계속 흐릅니다.'}</p>
     </section>
   );
 }
@@ -2338,6 +2359,7 @@ function RotationGame({ onFinish, onClose, config, preferences, onPreviewChange 
   const resolvedRef = useRef(false);
   const finishedRef = useRef(false);
   const attemptsRef = useRef<RotationAttempt[]>([]);
+  const unfinishedCountRef = useRef(0);
   const reviewAttemptsRef = useRef<RotationReviewAttempt[]>([]);
   const sequenceRef = useRef<RotationOpId[]>([]);
   const clicksRef = useRef(0);
@@ -2381,15 +2403,17 @@ function RotationGame({ onFinish, onClose, config, preferences, onPreviewChange 
       return items.length ? [{ label: definition.label, attempts: items.length, accuracy: Number(typeAccuracy(items)) }] : [];
     }).sort((left, right) => left.accuracy - right.accuracy || right.attempts - left.attempts);
     const weakestExactTransform = exactTransformStats[0];
+    // 다 맞힌 유형을 약점이라고 적지 않는다.
+    const weakestLabel = (stat?: { label: string; attempts: number; accuracy: number }) => !stat ? '—' : stat.accuracy >= 100 ? '없음' : `${stat.label} ${stat.accuracy}% (${stat.attempts}문제)`;
     onFinish(resultFor('rotation', correctAttempts.length, attempts.length, attempts.filter((attempt) => attempt.responded).map((attempt) => attempt.rt), attempts.length - correctAttempts.length, {
       attemptCount: attempts.length,
-      ...(mode === 'simulation' ? { rotationPhaseCount: 2, rotationPhaseDurationMs: ROTATION_PHASE_MS } : {}),
+      ...(mode === 'simulation' ? { rotationPhaseCount: 2, rotationPhaseDurationMs: ROTATION_PHASE_MS, unfinishedCount: unfinishedCountRef.current } : {}),
       clickEfficiency: editTotal ? `${Math.round((optimalTotal / editTotal) * 100)}%` : '—',
       averageExtraClicks: correctAttempts.length ? averageExtra.toFixed(1) : '—',
       letterAccuracy: typeof typeAccuracy(letters) === 'number' ? `${typeAccuracy(letters)}%` : '—',
       tileAccuracy: typeof typeAccuracy(tiles) === 'number' ? `${typeAccuracy(tiles)}%` : '—',
-      weakestTransform: weakestTransform ? `${weakestTransform.label} ${weakestTransform.accuracy}% (${weakestTransform.attempts}문제)` : '—',
-      weakestExactTransform: weakestExactTransform ? `${weakestExactTransform.label} ${weakestExactTransform.accuracy}% (${weakestExactTransform.attempts}문제)` : '—',
+      weakestTransform: weakestLabel(weakestTransform),
+      weakestExactTransform: weakestLabel(weakestExactTransform),
       ...(mode === 'practice' ? { previewUsed: previewUsedRef.current ? '사용' : '숨김' } : {}),
     }, compactReviewPayload('rotation', reviewAttemptsRef.current)));
   }
@@ -2463,17 +2487,15 @@ function RotationGame({ onFinish, onClose, config, preferences, onPreviewChange 
     if (includeInScore) attemptsRef.current.push(attempt);
     const correction = shortestRotationCorrection(currentPuzzle, matrixForRotationSequence(finalSequence), currentPuzzle.target);
     const errorCodes: string[] = [];
-    // 실전형 구간 끝의 마지막 문제는 노출 시간에 따라 채점 여부를 나눈다.
-    // 방금 열린 문제는 복습 문맥만 남기고, 충분히 노출된 미응답은 시간 초과로 집계한다.
+    // 실전형 구간 끝에 열려 있던 문제는 미완료로 복습에만 남긴다.
+    // 그 구간에서 한 문제도 제출하지 않았을 때만 시간 초과로 채점한다(shouldScoreRotationPhaseEnd).
     const terminalAction = eventTraceRef.current.at(-1)?.action;
     if (phaseEnded && includeInScore) errorCodes.push('timeout');
     if (!phaseEnded) {
       if (timedOut) errorCodes.push('timeout');
       if (terminalAction === 'budget') errorCodes.push('rotation-budget');
       if (!ok && !timedOut && terminalAction !== 'budget') {
-        const hasRotation = correction.some((operation) => operation === 'left' || operation === 'right');
-        const hasReflection = correction.some((operation) => operation === 'flip-x' || operation === 'flip-y');
-        errorCodes.push(hasRotation && hasReflection ? 'rotation-mixed' : hasReflection ? 'rotation-reflection' : 'rotation-angle');
+        errorCodes.push(classifyRotationError(currentPuzzle, finalSequence));
       }
       if (ok && used > optimal) errorCodes.push('rotation-redundant');
       if (eventTraceRef.current.some((event) => event.action === 'undo' || event.action === 'reset')) errorCodes.push('rotation-editing');
@@ -2481,14 +2503,18 @@ function RotationGame({ onFinish, onClose, config, preferences, onPreviewChange 
     const status = phaseEnded ? includeInScore ? 'error' : 'neutral' : ok ? errorCodes.length ? 'neutral' : 'correct' : 'error';
     const explanation = phaseEnded
       ? includeInScore
-        ? `구간 종료까지 ${ROTATION_PHASE_END_MIN_EXPOSURE_MS / 1000}초 이상 노출되었지만 제출되지 않아 시간 초과로 집계했습니다. 당시 모양에서 목표까지 최소 ${correction.length}회 보정이 남아 있었습니다.`
-        : `구간 종료 직전에 열려 충분히 노출되지 않은 마지막 문제입니다. 복습 문맥만 남기고 점수에서는 제외했습니다.`
+        ? '이 단계에서 제출한 문제가 하나도 없어 열려 있던 문제를 시간 초과로 셌습니다.'
+        : `단계가 끝날 때 ${(attempt.rt / 1000).toFixed(1)}초째 풀고 있던 문제입니다. 미완료로만 적고 정확도에서는 뺐습니다.${attempt.rt < ROTATION_PHASE_END_MIN_EXPOSURE_MS ? '' : correction.length ? ` 목표까지 최소 ${correction.length}회 조작이 남아 있었습니다.` : ' 모양은 이미 목표와 같았습니다.'}`
+      : timedOut && !correction.length
+      ? '모양은 목표와 같았지만 제출하기 전에 시간이 끝났습니다. 다음에는 모양이 맞으면 바로 제출하세요.'
       : timedOut
       ? `시간 종료 시점의 모양에서 목표까지 최소 ${correction.length}회 보정이 필요했습니다.`
       : terminalAction === 'budget'
         ? `20회 조작을 사용한 시점의 모양에서 목표까지 최소 ${correction.length}회 보정이 필요했습니다.`
         : ok && errorCodes.includes('rotation-redundant')
           ? `모양은 맞았지만 최소 조작 예시보다 ${used - optimal}단계 더 사용했습니다.`
+          : ok && attempt.edits > optimal
+            ? `최종 답은 최소 조작이지만 지움과 초기화까지 합쳐 ${attempt.edits}회 눌렀습니다.`
           : ok
             ? '목표 모양을 최소 조작 수로 완성했습니다.'
             : `최종 모양에서 목표까지 가능한 최소 보정 예시는 ${rotationSequenceText(correction)}입니다.`;
@@ -2539,13 +2565,17 @@ function RotationGame({ onFinish, onClose, config, preferences, onPreviewChange 
     }
     const message = options?.budgetExhausted
       ? '20회 조작을 모두 사용해 빈 답안이 되었습니다. 최소 조작 순서를 확인하세요.'
+      : timedOut && rotationShapeMatches(puzzleRef.current, sequenceRef.current)
+      ? '시간이 끝났습니다. 모양은 맞았지만 제출하지 못했습니다.'
       : timedOut
       ? '시간이 끝났습니다. 최소 조작 순서를 확인하세요.'
+      : ok && attempt.extra === 0 && attempt.edits > attempt.optimal
+        ? `정답 · 최종 답은 최소 ${attempt.optimal}회, 실제로는 ${attempt.edits}회 눌렀습니다.`
       : ok && attempt.extra === 0
         ? `정답 · 최소 ${attempt.optimal}회로 해결했습니다.`
         : ok
           ? `정답 · 최소보다 ${attempt.extra}회 더 사용했습니다.`
-          : '모양이 다릅니다. 기준점과 반전 방향을 다시 확인하세요.';
+          : rotationWrongMessage[classifyRotationError(puzzleRef.current, sequenceRef.current)];
     setFeedback(message);
     setPreviewSource('optimal');
     setPreviewStep(0);
@@ -2570,7 +2600,10 @@ function RotationGame({ onFinish, onClose, config, preferences, onPreviewChange 
   usePausableTimeout(() => {
       if (!resolvedRef.current) {
         appendRotationEvent('timeout');
-        const includeInScore = shouldScoreRotationPhaseEnd(responseClock.elapsed());
+        const exposureMs = responseClock.elapsed();
+        const phaseKind = simulationPhase === 'letters' ? 'letter' : 'tiles';
+        const includeInScore = shouldScoreRotationPhaseEnd(exposureMs, attemptsRef.current.filter((attempt) => attempt.kind === phaseKind).length);
+        if (!includeInScore && exposureMs >= ROTATION_PHASE_END_MIN_EXPOSURE_MS) unfinishedCountRef.current += 1;
         recordAttempt(false, true, undefined, undefined, includeInScore, true);
       }
       if (simulationPhase === 'letters') {
@@ -2712,9 +2745,9 @@ function RotationGame({ onFinish, onClose, config, preferences, onPreviewChange 
         {mode === 'simulation' ? <div className="rotation-phase-banner"><span>실전형 단계 {simulationPhase === 'letters' ? '1' : '2'} / 2</span><b>{currentPhase}</b><small>훈련용 3분 구간 · 문항별 20회도 앱 자체 한도</small></div> : <div className="rotation-practice-banner"><b>{puzzle.kind === 'letter' ? '알파벳' : '4×4 격자 도형'}</b>{review ? <span className="rotation-review-preview-label">제출 후 최소 풀이 예시</span> : <button type="button" data-game-shortcut-ignore aria-pressed={preferences.showPreview} onClick={(event) => { toggleProcessPreview(); restoreGameShortcutFocus(event.currentTarget); }}><span>조작 과정 예시</span><b>{preferences.showPreview ? '켜짐' : '꺼짐'}</b></button>}<small>비대칭 특징 2곳 → 45° 눈금 → 거울상</small></div>}
       {!review && (guidedPacing ? <p className="guided-pacing-note" role="status">시간 제한 없이 연습 중 · 조작을 확인한 뒤 직접 제출하세요</p> : <DeadlineBar key={mode === 'simulation' ? simulationPhase : round} duration={mode === 'simulation' ? ROTATION_PHASE_MS : config.paceMs} label={mode === 'simulation' ? `${currentPhase} 단계 남은 시간` : '문제 제한시간'} />)}
       <div className="rotation-comparison">
-        <article className={processPreviewEnabled ? 'is-preview' : ''}><span>{processPreviewEnabled ? `${previewSource === 'optimal' ? '최소 과정' : '현재 풀이'} · ${boundedPreviewStep}/${replaySequence.length}` : '시작'}</span><RotationShape puzzle={puzzle} matrix={previewMatrix} label={`${processPreviewEnabled ? `${boundedPreviewStep}단계 누적 조작이 반영된` : '시작'} ${puzzle.kind === 'letter' ? `알파벳 ${puzzle.letter}` : '4×4 격자 도형'}. 현재 방향은 ${rotationMatrixDescription(previewMatrix)}`} /></article>
+        <article className={processPreviewEnabled ? 'is-preview' : ''}><span>{processPreviewEnabled ? `${previewSource === 'optimal' ? '최소 과정' : '현재 풀이'} · ${boundedPreviewStep}/${replaySequence.length}` : '시작'}</span><RotationShape key={puzzle.id} puzzle={puzzle} matrix={previewMatrix} label={`${processPreviewEnabled ? `${boundedPreviewStep}단계 누적 조작이 반영된` : '시작'} ${puzzle.kind === 'letter' ? `알파벳 ${puzzle.letter}` : '4×4 격자 도형'}. 현재 방향은 ${rotationMatrixDescription(previewMatrix)}`} /></article>
         <b aria-hidden="true">→</b>
-        <article><span>목표</span><RotationShape puzzle={puzzle} matrix={puzzle.target} label={`목표 ${puzzle.kind === 'letter' ? `알파벳 ${puzzle.letter}` : '4×4 격자 도형'}. 목표 방향은 ${rotationMatrixDescription(puzzle.target)}`} /></article>
+        <article><span>목표</span><RotationShape key={puzzle.id} puzzle={puzzle} matrix={puzzle.target} label={`목표 ${puzzle.kind === 'letter' ? `알파벳 ${puzzle.letter}` : '4×4 격자 도형'}. 목표 방향은 ${rotationMatrixDescription(puzzle.target)}`} /></article>
       </div>
       <div className="rotation-controls">
         <div className="rotation-control-head"><div><b>변환 선택</b><small>최대 8단계 · 앱 훈련값은 문항마다 조작 20회</small></div><span className={remaining <= 5 ? 'is-low' : ''}>{sequenceStatus}</span></div>
@@ -2729,6 +2762,7 @@ function RotationGame({ onFinish, onClose, config, preferences, onPreviewChange 
             source={previewSource}
             canShowOptimal={Boolean(review)}
             reducedMotion={reducedMotion}
+            guidedPacing={guidedPacing}
             onStepChange={setPreviewStep}
             onPlayingChange={changePreviewPlaying}
             onSourceChange={changePreviewSource}
@@ -2739,7 +2773,7 @@ function RotationGame({ onFinish, onClose, config, preferences, onPreviewChange 
       </div>
       {review && (
         <section className={`rotation-review ${review.correct ? 'is-correct' : 'is-wrong'}`} aria-label="문제 풀이 결과">
-          <header><div><span>{review.correct ? '정답' : review.timedOut ? '시간 초과' : review.budgetExhausted ? '조작 소진' : '오답'}</span><b>{review.correct ? `모양 일치 · 최소보다 +${review.extra}회` : '목표 모양과 불일치'}</b></div><dl><div><dt>최소</dt><dd>{review.optimal}회</dd></div><div><dt>최종 단계</dt><dd>{review.used}회</dd></div><div><dt>편집 조작</dt><dd>{review.edits}회</dd></div></dl></header>
+          <header><div><span>{review.correct ? '정답' : review.timedOut ? '시간 초과' : review.budgetExhausted ? '조작 소진' : '오답'}</span><b>{review.correct ? `모양 일치 · 최소보다 +${review.extra}회` : review.timedOut && rotationShapeMatches(puzzle, sequence) ? '모양은 맞았지만 제출 전에 시간이 끝남' : '목표 모양과 불일치'}</b></div><dl><div><dt>최소</dt><dd>{review.optimal}회</dd></div><div><dt>최종 단계</dt><dd>{review.used}회</dd></div><div><dt>편집 조작</dt><dd>{review.edits}회</dd></div></dl></header>
           <div className="rotation-answer-compare"><div><span>내 입력</span><b>{rotationSequenceText(sequence)}</b></div><div><span>최소 조작 예시</span><b>{rotationSequenceText(puzzle.optimal)}</b></div></div>
           <button ref={nextRoundRef} type="button" className="primary-submit" onClick={advanceRound}>{round >= puzzles.length - 1 ? '결과 보기' : '다음 문제'} <span>→</span></button>
         </section>
@@ -2996,13 +3030,14 @@ function AppointmentGame({ onFinish, onClose, config, preferences }: GameProps &
   );
 }
 
-function EdgeMarker({ side, index, vehicles }: { side: Side; index: number; vehicles: Vehicle[] }) {
+// 마지막 확인에서 엉뚱한 곳으로 간 차량과 그 손님에 ✕ 표를 붙인다. 색이 아니라 모양으로 구분한다.
+const missMarkStyle: CSSProperties = { position: 'absolute', left: -4, top: -5, width: 13, height: 13, display: 'grid', placeItems: 'center', borderRadius: 4, color: '#fff', background: '#8f2430', fontSize: 9, fontStyle: 'normal', fontWeight: 900, lineHeight: 1 };
+function EdgeMarker({ side, index, vehicles, missedIds }: { side: Side; index: number; vehicles: Vehicle[]; missedIds: readonly string[] }) {
   const start = vehicles.find((vehicle) => vehicle.start.side === side && vehicle.start.index === index);
   const goal = vehicles.find((vehicle) => vehicle.goal.side === side && vehicle.goal.index === index);
-  return <div className="edge-marker">{start && <span className="vehicle" style={{ '--marker': start.color } as CSSProperties}>{start.icon}<b>{start.id}</b></span>}{goal && <span className="passenger" style={{ '--marker': goal.color } as CSSProperties}>●<b>{goal.id}</b></span>}</div>;
+  return <div className="edge-marker">{start && <span className="vehicle" style={{ '--marker': start.color } as CSSProperties}>{start.icon}<b>{start.id}</b>{missedIds.includes(start.id) && <i style={missMarkStyle} data-path-miss={start.id} aria-hidden="true">✕</i>}</span>}{goal && <span className="passenger" style={{ '--marker': goal.color } as CSSProperties}>●<b>{goal.id}</b>{missedIds.includes(goal.id) && <i style={missMarkStyle} data-path-miss={goal.id} aria-hidden="true">✕</i>}</span>}</div>;
 }
 
-const edgeSideLabel: Record<Side, string> = { top: '위쪽', right: '오른쪽', bottom: '아래쪽', left: '왼쪽' };
 function pathVehicleSummary(vehicle: Vehicle) {
   return `${vehicle.id} 차량은 ${edgeSideLabel[vehicle.start.side]} ${vehicle.start.index + 1}번에서 출발해 ${edgeSideLabel[vehicle.goal.side]} ${vehicle.goal.index + 1}번으로 이동`;
 }
@@ -3020,6 +3055,7 @@ function PathGame({ onFinish, onClose, config }: GameProps & { config: PracticeC
   const [feedback, setFeedback] = useState('');
   const [locked, setLocked] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [missedIds, setMissedIds] = useState<readonly string[]>([]);
   const [pathGridFocus, setPathGridFocus] = useState<{ index: number; orientation: Fence }>({ index: 0, orientation: 'slash' });
   const responseClock = useActiveElapsedClock();
   const resolvedRef = useRef(false);
@@ -3029,6 +3065,8 @@ function PathGame({ onFinish, onClose, config }: GameProps & { config: PracticeC
   const interactionClicksRef = useRef(0);
   const fencesRef = useRef<Record<string, Fence>>({});
   const roundClicksRef = useRef(0);
+  const cycledCellsRef = useRef(new Set<string>());
+  const roundChecksRef = useRef(0);
   const scoreRef = useRef(createPathSessionScore());
   const reviewAttemptsRef = useRef<GenericReviewAttempt[]>([]);
   const pathGridRef = useRef<HTMLDivElement>(null);
@@ -3060,7 +3098,7 @@ function PathGame({ onFinish, onClose, config }: GameProps & { config: PracticeC
     }));
   }
 
-  function advanceRound(success: boolean, message: string, review?: { errorCode: string | null; selected: string; explanation: string }) {
+  function advanceRound(success: boolean, message: string, review?: { errorCode: string | null; selected: string; explanation: string }, connectedUnsubmitted = false) {
     if (locked || resolvedRef.current) return;
     resolvedRef.current = true;
     setLocked(true); setFeedback(message);
@@ -3073,12 +3111,14 @@ function PathGame({ onFinish, onClose, config }: GameProps & { config: PracticeC
       functionalRtMs: functionalRtRef.current,
       responseTimeMs: responseTime,
       clicks: interactionClicksRef.current,
+      extraClicks: roundClicksRef.current - pathMinimumClicks(fencesRef.current, cycledCellsRef.current),
+      connectedUnsubmitted,
     });
     schedule(() => {
       if (round === puzzles.length - 1) {
         const score = scoreRef.current;
-        onFinish(resultFor('path', score.correct, puzzles.length, score.rts, score.errors, { clicks: score.clicks, attemptErrors: score.attemptErrors, functionalCompleted: score.functionalCompleted, correctedAfterRetry: score.correctedAfterRetry }, compactReviewPayload('path', reviewAttemptsRef.current)));
-      } else { resolvedRef.current = false; hadErrorRef.current = false; functionalReachedRef.current = false; functionalRtRef.current = null; fencesRef.current = {}; roundClicksRef.current = 0; setRound((value) => value + 1); setFences({}); setClicks(0); setFeedback(''); setChecking(false); setLocked(false); }
+        onFinish(resultFor('path', score.correct, puzzles.length, score.rts, score.errors, { clicks: score.clicks, attemptErrors: score.attemptErrors, functionalCompleted: score.functionalCompleted, correctedAfterRetry: score.correctedAfterRetry, extraClicks: score.correct + score.correctedAfterRetry ? score.extraClicks : '—', connectedUnsubmitted: score.connectedUnsubmitted }, compactReviewPayload('path', reviewAttemptsRef.current)));
+      } else { resolvedRef.current = false; hadErrorRef.current = false; functionalReachedRef.current = false; functionalRtRef.current = null; fencesRef.current = {}; roundClicksRef.current = 0; cycledCellsRef.current = new Set(); roundChecksRef.current = 0; setMissedIds([]); setRound((value) => value + 1); setFences({}); setClicks(0); setFeedback(''); setChecking(false); setLocked(false); }
     }, mode === 'practice' ? 1000 : 550);
   }
 
@@ -3108,11 +3148,15 @@ function PathGame({ onFinish, onClose, config }: GameProps & { config: PracticeC
       compactLayout.removeEventListener('change', restoreHiddenCellFocus);
     };
   }, [isPaused, locked, pathGridFocus.index, pathGridFocus.orientation, round]);
-  usePausableTimeout(() => advanceRound(false, '시간 초과 · 다음 문제로 이동합니다.', { errorCode: 'timeout', selected: `울타리 ${Object.keys(fencesRef.current).length}개 배치`, explanation: '제한시간 안에 경로 확인을 완료하지 못했습니다.' }), config.paceMs, !locked && !guidedPacing, round);
+  usePausableTimeout(() => {
+    const connected = !functionalReachedRef.current && pathRouteResults(puzzle, fencesRef.current).every((route) => route.arrived);
+    advanceRound(false, connected ? '시간 초과 · 길은 이어졌지만 경로 확인을 누르지 않았습니다.' : '시간 초과 · 다음 문제로 이동합니다.', { errorCode: 'timeout', selected: `울타리 ${Object.keys(fencesRef.current).length}개 배치`, explanation: connected ? '모든 차량이 도착하는 배치였지만 제한시간 안에 경로 확인을 누르지 않아 인정되지 않았습니다.' : '제한시간 안에 경로 확인을 완료하지 못했습니다.' }, connected);
+  }, config.paceMs, !locked && !guidedPacing, round);
 
-  function commitCellFence(row: number, col: number, value: Fence | null) {
+  function commitCellFence(row: number, col: number, value: Fence | null, cycled = false) {
     if (isPaused || locked) return;
     const key = `${row}-${col}`;
+    if (cycled && value) cycledCellsRef.current.add(key); else cycledCellsRef.current.delete(key);
     const next = { ...fencesRef.current };
     if (value) next[key] = value; else delete next[key];
     fencesRef.current = next;
@@ -3130,26 +3174,30 @@ function PathGame({ onFinish, onClose, config }: GameProps & { config: PracticeC
 
   function cycleCellFence(row: number, col: number) {
     const current = fencesRef.current[`${row}-${col}`];
-    commitCellFence(row, col, current === 'slash' ? 'backslash' : current === 'backslash' ? null : 'slash');
+    commitCellFence(row, col, current === 'slash' ? 'backslash' : current === 'backslash' ? null : 'slash', true);
   }
   function submit() {
     if (isPaused || locked || checking) return;
     setChecking(true);
     const currentFences = fencesRef.current;
     const count = Object.keys(currentFences).length;
-    const routes = puzzle.vehicles.map((vehicle) => ({ vehicle, exit: simulatePath(vehicle.start, currentFences) }));
-    const routesOk = routes.every(({ vehicle, exit }) => exit?.side === vehicle.goal.side && exit.index === vehicle.goal.index);
+    const routes = pathRouteResults(puzzle, currentFences);
+    const routesOk = routes.every((route) => route.arrived);
+    roundChecksRef.current += 1;
+    const checkLabel = roundChecksRef.current > 1 ? `(${roundChecksRef.current}번째 확인)` : '';
     const routeSummary = routes.map(({ vehicle, exit }) => `${vehicle.id}→${exit ? `${edgeSideLabel[exit.side]} ${exit.index + 1}번` : '경로 반복·중단'}`).join(' · ');
     if (!routesOk) {
-      const review = { errorCode: 'path-route', selected: `${routeSummary} · 울타리 ${count}개`, explanation: '한 개 이상의 차량이 지정된 목표와 다른 위치에 도착했습니다.' };
+      const review = { errorCode: 'path-route', selected: `${routeSummary} · 울타리 ${count}개`, explanation: describePathMisses(routes) };
       if (mode === 'simulation') { advanceRound(false, '오답 · 목표 도착 위치 불일치', review); return; }
       hadErrorRef.current = true;
       scoreRef.current.attemptErrors += 1;
       recordPathReview(false, review.errorCode, review.selected, review.explanation);
-      setFeedback('모든 교통수단의 도착 위치를 다시 확인하세요.');
+      setMissedIds(routes.filter((route) => !route.arrived).map((route) => route.vehicle.id));
+      setFeedback(`오답${checkLabel} · ${describePathMisses(routes)}`);
       schedule(() => setChecking(false), 180);
       return;
     }
+    setMissedIds([]);
     if (!functionalReachedRef.current) {
       functionalReachedRef.current = true;
       functionalRtRef.current = Math.round(responseClock.elapsed());
@@ -3176,7 +3224,9 @@ function PathGame({ onFinish, onClose, config }: GameProps & { config: PracticeC
   function resetPath() {
     if (locked) return;
     fencesRef.current = {};
+    cycledCellsRef.current = new Set();
     setFences({});
+    setMissedIds([]);
     const nextClicks = roundClicksRef.current + 1;
     roundClicksRef.current = nextClicks;
     interactionClicksRef.current += 1;
@@ -3254,10 +3304,10 @@ function PathGame({ onFinish, onClose, config }: GameProps & { config: PracticeC
         <button className="path-submit primary-submit" disabled={locked || checking} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={(event) => { if (event.detail > 1) return; submit(); }}>{checking ? '경로 확인 중…' : '경로 확인'}</button>
       </section>
       <p className="sr-only">{puzzle.vehicles.map(pathVehicleSummary).join('. ')}</p>
-      <p id="path-keyboard-help" className="sr-only">Tab 키로 격자에 한 번 진입한 뒤 방향키로 칸을 이동합니다. 슬래시 키와 백슬래시 키로 울타리 방향을 바꾸고 Enter 또는 Space로 선택합니다. Home과 End는 행의 처음과 끝, Control Home과 Control End는 격자의 처음과 끝으로 이동합니다.</p>
+      <p id="path-keyboard-help" className="sr-only">Tab 키로 격자에 한 번 진입한 뒤 방향키로 칸을 이동합니다. 한 칸이 /와 {'\\'} 버튼 둘로 나뉜 넓은 화면에서는 슬래시 키와 백슬래시 키로 방향을 바꾸고 Enter 또는 Space로 선택합니다. 한 칸이 버튼 하나인 좁은 화면이나 터치 화면에서는 슬래시 키나 백슬래시 키를 누르면 울타리가 바로 놓이고, 같은 키를 다시 누르면 지워집니다. Home과 End는 행의 처음과 끝, Control Home과 Control End는 격자의 처음과 끝으로 이동합니다.</p>
       <div className="path-shell">
-        <div className="edge-row top">{Array.from({ length: 5 }, (_, index) => <EdgeMarker side="top" index={index} vehicles={puzzle.vehicles} key={index} />)}</div>
-        <div className="edge-column left">{Array.from({ length: 5 }, (_, index) => <EdgeMarker side="left" index={index} vehicles={puzzle.vehicles} key={index} />)}</div>
+        <div className="edge-row top">{Array.from({ length: 5 }, (_, index) => <EdgeMarker side="top" index={index} vehicles={puzzle.vehicles} missedIds={missedIds} key={index} />)}</div>
+        <div className="edge-column left">{Array.from({ length: 5 }, (_, index) => <EdgeMarker side="left" index={index} vehicles={puzzle.vehicles} missedIds={missedIds} key={index} />)}</div>
         <div ref={pathGridRef} className="path-grid" role="group" aria-label="울타리 배치 격자" aria-describedby="path-keyboard-help" onFocusCapture={(event) => { if (event.target instanceof HTMLButtonElement) pathGridFocusedButtonRef.current = event.target; }}>{Array.from({ length: 25 }, (_, index) => {
           const row = Math.floor(index / 5);
           const col = index % 5;
@@ -3270,8 +3320,8 @@ function PathGame({ onFinish, onClose, config }: GameProps & { config: PracticeC
             <i className={`path-fence-line ${fence ?? ''}`} aria-hidden="true" />
           </div>;
         })}</div>
-        <div className="edge-column right">{Array.from({ length: 5 }, (_, index) => <EdgeMarker side="right" index={index} vehicles={puzzle.vehicles} key={index} />)}</div>
-        <div className="edge-row bottom">{Array.from({ length: 5 }, (_, index) => <EdgeMarker side="bottom" index={index} vehicles={puzzle.vehicles} key={index} />)}</div>
+        <div className="edge-column right">{Array.from({ length: 5 }, (_, index) => <EdgeMarker side="right" index={index} vehicles={puzzle.vehicles} missedIds={missedIds} key={index} />)}</div>
+        <div className="edge-row bottom">{Array.from({ length: 5 }, (_, index) => <EdgeMarker side="bottom" index={index} vehicles={puzzle.vehicles} missedIds={missedIds} key={index} />)}</div>
       </div>
     </GameFrame>
   );

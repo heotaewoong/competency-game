@@ -7,6 +7,7 @@ import {
   buildRotationPuzzles,
   canonicalRotationLetters,
   canonicalRotationTransformIds,
+  classifyRotationError,
   matrixForRotationSequence,
   rotationMatrixDescription,
   rotationSequenceFrames,
@@ -201,4 +202,76 @@ test('이미 목표와 같은 대체 풀이에는 보정 조작이 필요 없다
   const alternative = [...puzzle.optimal, 'left', 'right'] as const;
   const correction = shortestRotationCorrection(puzzle, matrixForRotationSequence(alternative), puzzle.target);
   assert.deepEqual(correction, []);
+});
+
+test('혼합 연습은 알파벳과 격자의 변환 순서가 따로이고 앞 문제의 답을 되풀이하지 않는다', () => {
+  // 예전에는 짝수 번째 문제의 답이 바로 앞 문제와 100% 같았고, 10문제에 변환이 5개뿐이었다.
+  for (let seed = 1; seed <= 80; seed += 1) {
+    const ten = buildRotationPuzzles(10, seed * 7919, 'mixed');
+    assert.equal(new Set(ten.map((puzzle) => puzzle.transformId)).size, 10, `seed ${seed}`);
+    const thirty = buildRotationPuzzles(30, seed * 7919, 'mixed');
+    thirty.forEach((puzzle, index) => { if (index) assert.notEqual(puzzle.transformId, thirty[index - 1].transformId, `seed ${seed}/${index}`); });
+    for (const kind of ['letter', 'tiles']) assert.equal(new Set(thirty.filter((puzzle) => puzzle.kind === kind).map((puzzle) => puzzle.transformId)).size, 15, `seed ${seed}/${kind}`);
+  }
+});
+
+test('변환과 격자 도형이 특정 시드 나머지에 묶이지 않고 고르게 나온다', () => {
+  const orders = new Set<string>();
+  const first = new Map<string, number>();
+  const tiles = new Map<string, number>();
+  for (let seed = 1; seed <= 1200; seed += 1) {
+    const puzzles = buildRotationPuzzles(6, seed * 104729, 'tiles');
+    orders.add(puzzles.map((puzzle) => puzzle.baseId).join(''));
+    first.set(puzzles[0].transformId, (first.get(puzzles[0].transformId) ?? 0) + 1);
+    for (const puzzle of puzzles) tiles.set(puzzle.baseId, (tiles.get(puzzle.baseId) ?? 0) + 1);
+  }
+  // 예전에는 격자 순서가 시드와 상관없이 8가지뿐이었다.
+  assert.ok(orders.size > 1000, `격자 순서 ${orders.size}가지`);
+  assert.equal(first.size, 15);
+  for (const [id, count] of first) assert.ok(count > 40 && count < 130, `${id}: ${count}`);
+  assert.equal(tiles.size, 8);
+  for (const [id, count] of tiles) assert.ok(count > 700 && count < 1120, `${id}: ${count}`);
+});
+
+test('실전형은 15개 변환을 다 쓰면 순서를 다시 섞는다', () => {
+  let repeated = 0;
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const ids = buildRotationPuzzles(120, seed * 7919, 'letters').map((puzzle) => puzzle.transformId);
+    ids.forEach((id, index) => { if (index) assert.notEqual(id, ids[index - 1]); });
+    for (let cycle = 0; cycle < 8; cycle += 1) assert.equal(new Set(ids.slice(cycle * 15, cycle * 15 + 15)).size, 15);
+    if (ids.slice(0, 15).join() === ids.slice(15, 30).join()) repeated += 1;
+  }
+  assert.equal(repeated, 0);
+});
+
+test('오답 원인은 거울상 여부로 먼저 나누고, 거울상이 맞으면 반전 실수라고 하지 않는다', () => {
+  const base = { kind: 'letter', letter: 'R' } as const;
+  const target = (id: Parameters<typeof rotationTransformDefinition>[0]) => ({ ...base, target: rotationTransformDefinition(id).matrix });
+  // 오른쪽 90°를 왼쪽으로 두 번: 보정 경로는 좌우+상하 반전이지만 실수는 회전 방향이다.
+  assert.equal(classifyRotationError(target('turn-right-90'), ['left', 'left']), 'rotation-angle');
+  assert.equal(classifyRotationError(target('mirror-lr'), ['flip-y']), 'rotation-angle');
+  assert.equal(classifyRotationError(target('mirror-oblique-left-lr'), ['left']), 'rotation-reflection');
+  assert.equal(classifyRotationError(target('turn-right-90'), ['flip-x']), 'rotation-mixed');
+  assert.equal(classifyRotationError(target('mirror-oblique-left-ud'), ['flip-y', 'left']), 'rotation-order');
+
+  const determinant = ([a, b, c, d]: readonly number[]) => a * d - b * c;
+  for (const goal of rotationTransformDefinitions) {
+    for (const state of rotationTransformStates) {
+      if (sameRotationMatrix(state.matrix, goal.matrix)) continue;
+      const code = classifyRotationError({ ...base, target: goal.matrix }, state.sequence);
+      if (code === 'rotation-order') {
+        assert.equal(sameRotationMatrix(matrixForRotationSequence([...state.sequence].reverse()), goal.matrix), true);
+        continue;
+      }
+      const sameHand = determinant(state.matrix) * determinant(goal.matrix) > 0;
+      assert.equal(code === 'rotation-angle', sameHand, `${state.sequence.join('>')} / ${goal.id}`);
+    }
+  }
+});
+
+test('구간이 끝날 때 풀던 문제는 앞서 제출한 문제가 있으면 오답으로 세지 않는다', () => {
+  assert.equal(shouldScoreRotationPhaseEnd(8_000, 20), false);
+  assert.equal(shouldScoreRotationPhaseEnd(179_000, 1), false);
+  // 구간을 통째로 비운 경우에는 정확도가 부풀지 않도록 그대로 오답이다.
+  assert.equal(shouldScoreRotationPhaseEnd(179_000, 0), true);
 });

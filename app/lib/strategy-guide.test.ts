@@ -49,3 +49,15 @@ test('도형 회전 상세 팁도 수학 좌표 축과 입력 공식을 같은 �
     assert.ok(detailedTips.includes(token), `도형 회전 상세 팁에 ${token} 포함`);
   }
 });
+
+test('길 만들기 가이드는 T≤B면 교차쌍 먼저, T>B면 평행쌍 먼저라고 일관되게 안내한다', () => {
+  const guide = strategyGuides.find((item) => item.gameId === 'path')!;
+  const copy = JSON.stringify(guide);
+  // 울타리 1개로 잇는 교차쌍의 자리는 한 칸뿐이다(path-game.test.ts에서 전수 확인).
+  assert.ok(!copy.includes('교차 1회전은 후보가 많'));
+  for (const text of [guide.decisionOrder.join(' '), guide.tips.map((tip) => tip.title).join(' '), guide.drills[2].body]) {
+    assert.match(text, /T≤B면 교차쌍/);
+    assert.match(text, /T>B면 평행/);
+  }
+  assert.ok(copy.includes('https://www.jobda.im/info/406'));
+});
