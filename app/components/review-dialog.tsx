@@ -283,7 +283,7 @@ export function ReviewDialog({ results, onClose, onPracticeGame, initialSessionI
   const selectedReviewSummary = selectedSession?.review?.summary;
   const visibleAttempts = useMemo(() => {
     const attempts = selectedSession?.review?.attempts ?? [];
-    return errorsOnly ? attempts.filter((attempt) => attempt.status !== 'correct' || attempt.errorCodes.length > 0) : attempts;
+    return errorsOnly ? attempts.filter((attempt) => attempt.scored !== false && (attempt.status !== 'correct' || attempt.errorCodes.length > 0)) : attempts;
   }, [errorsOnly, selectedSession]);
   const selectedAttempt = visibleAttempts.find((attempt) => attempt.id === selectedAttemptId) ?? visibleAttempts[0];
   const selectedSummaries = useMemo(() => aggregateReviewErrors(sessions, selectedGameId, selectedContext?.key), [selectedContext?.key, selectedGameId, sessions]);
@@ -446,6 +446,7 @@ export function ReviewDialog({ results, onClose, onPracticeGame, initialSessionI
 
               <div className="review-attempt-detail" role="region" aria-label="선택한 시도 상세. 방향키나 Page Up, Page Down으로 내용을 스크롤할 수 있습니다." tabIndex={0}>
                 <p className="sr-only" aria-live="polite">{selectedAttempt ? `${selectedAttempt.index + 1}번 시도 상세를 표시합니다.` : '표시할 시도가 없습니다.'}</p>
+                {selectedSession && selectedReviewSummary && selectedReviewSummary.omittedDetailCount > 0 && selectedSession.review.attempts.length > 0 && <p className="review-omitted-note">저장 공간 때문에 전체 {selectedSession.review.attempts.length + selectedReviewSummary.omittedDetailCount}개 중 {selectedSession.review.attempts.length}개 문항만 자세히 남겼습니다. 틀린 문항과 최근 문항을 먼저 남기고, 오류 횟수는 전체 문항으로 셉니다.</p>}
                 {selectedAttempt?.kind === 'rotation' ? <RotationAttemptPanel key={`${selectedSession?.id ?? 'session'}-${selectedAttempt.id}`} attempt={selectedAttempt} /> : selectedAttempt ? <GenericAttemptPanel attempt={selectedAttempt} gameId={selectedGameId} /> : <p className="review-empty-copy">왼쪽에서 복습할 시도를 선택하세요.</p>}
               </div>
             </div>
