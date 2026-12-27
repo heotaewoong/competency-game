@@ -131,20 +131,28 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .card-action i { margin-left: 7px; font-style: normal; }
 
 /* game-card previews */
-.rotation-thumb { display: flex; align-items: center; justify-content: center; gap: 18px; }
-.rotation-thumb > b { color: #8c95a5; font-size: 20px; }
-.mini-tile-grid { width: 72px; height: 72px; display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid #7f8793; background: #fff; }
+/* 같은 그림이 홈 카드(340px)부터 휴대폰 카드(82px)까지 쓰이므로 그림 칸 폭(cqw)에 맞춰 줄인다. */
+.rotation-thumb, .rps-thumb, .appointment-thumb { container-type: inline-size; }
+.rotation-thumb { display: flex; align-items: center; justify-content: center; gap: min(18px, 5%); }
+.rotation-thumb > b { color: #8c95a5; font-size: min(20px, 16cqw); }
+.mini-tile-grid { width: min(72px, 34cqw); height: min(72px, 34cqw); flex: none; display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid #7f8793; background: #fff; }
 .mini-tile-grid.rotated { transform: rotate(45deg) scale(.76); }
 .mini-tile-grid i { border: 1px solid #b2b7bf; background: #fff; }
 .mini-tile-grid i.filled { background: #8b929c; }
-.rps-thumb { display: grid; grid-template-columns: 1fr auto 1fr; place-items: center; padding: 20px 34px; }
-.rps-thumb img { width: 72px; height: 72px; object-fit: contain; }
-.rps-thumb b { color: #6880b5; font-size: 11px; }
-.rps-thumb span { width: 58px; height: 58px; display: grid; place-items: center; border: 2px dashed #85a0da; border-radius: 50%; color: #4265b5; font-size: 25px; font-weight: 800; }
-.appointment-thumb { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 17px; }
+.rps-thumb { display: grid; grid-template-columns: 1fr auto 1fr; place-items: center; padding: 10px clamp(4px, 10%, 34px); }
+.rps-thumb img { width: min(72px, 38cqw); height: min(72px, 38cqw); object-fit: contain; }
+.rps-thumb b { color: #6880b5; font-size: min(11px, 13cqw); }
+.rps-thumb span { width: min(58px, 34cqw); height: min(58px, 34cqw); display: grid; place-items: center; border: 2px dashed #85a0da; border-radius: 50%; color: #4265b5; font-size: min(25px, 16cqw); font-weight: 800; }
+.appointment-thumb { display: flex; align-items: center; justify-content: center; gap: clamp(2px, 2%, 7px); padding: 4px clamp(4px, 5%, 17px); }
 .appointment-thumb > span { width: 31%; height: 98px; padding: 8px 6px; display: grid; grid-template-columns: repeat(3, 1fr); place-content: center; gap: 4px; border: 1px solid #cfe7e0; border-radius: 10px; background: #fff; }
 .appointment-thumb span b { grid-column: 1 / -1; margin-bottom: 4px; color: #3d6e64; font-size: 9px; text-align: center; }
 .appointment-thumb span i { display: grid; place-items: center; aspect-ratio: 1; border-radius: 5px; color: #287565; background: #e4f5f0; font-size: 9px; font-style: normal; }
+/* 요일 세 칸을 가로로 놓을 폭이 안 되면 세로로 쌓는다. */
+@container (max-width: 180px) {
+  .appointment-thumb > span { height: auto; padding: 4px 1px; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .appointment-thumb span b { margin-bottom: 0; font-size: 8px; line-height: 1.35; white-space: nowrap; }
+  .appointment-thumb span i { aspect-ratio: auto; line-height: 1.35; }
+}
 .path-thumb { display: grid; place-items: center; overflow: visible; }
 .mini-path-grid { width: 105px; height: 105px; display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid #c9cfd7; }
 .mini-path-grid i { position: relative; border: 1px solid #e0e4e9; }
@@ -192,7 +200,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .potion-thumb-ingredients > span > b { position: absolute; left: 9%; top: 7%; display: grid; place-items: center; width: clamp(7px, 4.2cqw, 16px); aspect-ratio: 1; border-radius: 50%; color: #fff; background: #3d7650; font-size: clamp(5px, 2.4cqw, 8px); }
 .potion-thumb-flow { min-width: 0; display: grid; place-items: center; color: #806779; line-height: 1; text-align: center; }
 .potion-thumb-flow b { font-size: clamp(10px, 6cqw, 19px); }
-.potion-thumb-flow small { margin-top: 2px; font-size: clamp(5px, 2.6cqw, 8px); font-weight: 800; white-space: nowrap; }
+.potion-thumb .potion-thumb-flow small { margin-top: 2px; font-size: clamp(5px, 2.6cqw, 8px); font-weight: 800; white-space: nowrap; }
 .potion-thumb-flow i { margin-top: 4px; font-size: clamp(8px, 5cqw, 17px); font-style: normal; }
 .potion-thumb-results { min-width: 0; display: flex; align-items: end; justify-content: center; gap: clamp(1px, 1cqw, 5px); }
 .potion-thumb-results > span { min-width: 0; display: grid; justify-items: center; color: #647086; }
@@ -205,7 +213,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .nback-thumb-visual { width: min(90%, 280px); display: grid; gap: clamp(6px, 4cqw, 13px); }
 .nback-thumb-track { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: clamp(5px, 4cqw, 14px); }
 .nback-thumb-slot { position: relative; min-width: 0; min-height: clamp(58px, 31cqw, 96px); display: grid; place-items: center; border: 1px solid #cce4e1; border-radius: clamp(10px, 5cqw, 17px); background: rgba(255,255,255,.94); box-shadow: 0 7px 18px rgba(29,89,83,.07); }
-.nback-thumb-slot small { position: absolute; left: 8px; top: 7px; color: #5d7b77; font-size: clamp(6px, 2.8cqw, 9px); font-weight: 900; letter-spacing: .08em; }
+.nback-thumb .nback-thumb-slot small { position: absolute; left: 8px; top: 7px; color: #5d7b77; font-size: clamp(6px, 2.8cqw, 9px); font-weight: 900; letter-spacing: .08em; }
 .nback-thumb-slot canvas { width: clamp(34px, 25cqw, 68px) !important; height: clamp(34px, 25cqw, 68px) !important; }
 .nback-thumb-slot.is-current { border-color: #69aaa4; background: linear-gradient(145deg, #fff, #e9f7f5); box-shadow: inset 0 0 0 1px rgba(35,123,118,.18), 0 8px 20px rgba(29,89,83,.1); }
 .nback-thumb-gap { display: flex; gap: clamp(2px, 1.5cqw, 5px); }
@@ -241,12 +249,14 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .mouse-thumb-card { min-width: 0; min-height: 86px; padding: 7px 5px 5px; display: grid; place-items: center; align-content: center; gap: 4px; border: 1px solid rgba(182,194,203,.72); border-radius: 15px; background: rgba(255,255,255,.92); box-shadow: 0 8px 18px rgba(44,57,75,.09); }.mouse-thumb-card b { color: #5d697a; font-size: clamp(6px, 3cqw, 9px); white-space: nowrap; }.mouse-thumb-card.red-card { border-color: #edc6cd; background: rgba(255,245,247,.94); }.mouse-thumb-card.red-card b { color: #b24355; }.mouse-thumb-card.blue-card { border-color: #c8d4ef; background: rgba(244,247,255,.94); }.mouse-thumb-card.blue-card b { color: #365eae; }
 .mouse-thumb-arrow { color: #8c98a8; font-size: clamp(11px, 7cqw, 24px); font-style: normal; font-weight: 700; }
 .mouse-thumb .animal-marker.size-compact { --marker-size: clamp(30px, 18cqw, 52px); }
+/* 놀이판의 최소 17px 배지는 25px짜리 작은 그림에서 얼굴을 덮는다. 여기서는 장식이라 비율대로 줄인다. */
+.mouse-thumb .animal-marker.size-compact > .animal-code { right: -4px; bottom: -2px; min-width: max(30%, 10px); border-width: 1px; font-size: max(7px, calc(var(--marker-size) * .18)); }
 
 @container (max-width: 135px) {
   .nback-thumb-visual { width: 94%; gap: 4px; }
   .nback-thumb-track { gap: 3px; }
   .nback-thumb-slot { min-height: 48px; border-radius: 8px; }
-  .nback-thumb-slot small { left: 4px; top: 3px; font-size: 5px; }
+  .nback-thumb .nback-thumb-slot small { left: 4px; top: 3px; font-size: 5px; }
   .nback-thumb-slot canvas { width: 29px !important; height: 29px !important; }
   .nback-thumb-gap { gap: 2px; }
   .nback-thumb-gap b { width: 3px; }
@@ -939,15 +949,7 @@ html[data-text-scale="large"] .result-time-note p { font-size: 14px; }
 }
 
 @media (max-width: 520px) {
-  .rotation-thumb { gap: 5px; }
-  .mini-tile-grid { width: 34px; height: 34px; }
-  .rotation-thumb > b { font-size: 13px; }
-  .rps-thumb { padding: 6px; gap: 3px; }
-  .rps-thumb img { width: 30px; height: 30px; }
-  .rps-thumb span { width: 28px; height: 28px; font-size: 15px; }
-  .appointment-thumb { gap: 3px; padding: 5px; }
-  .appointment-thumb > span { height: 66px; padding: 3px 2px; gap: 2px; }
-  .appointment-thumb span b, .appointment-thumb span i { font-size: 7px; }
+
   .mini-path-grid { width: 62px; height: 62px; }
   .mini-vehicle, .mini-person { font-size: 13px; }
   .mini-vehicle { left: 7px; bottom: 8px; }
