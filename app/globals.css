@@ -591,7 +591,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .rotation-op-grid button { border-color: #789c93; }.rotation-op-grid button:focus-visible { outline-color: #1267d6; }.operation-sequence li { border-color: #8c98a8; }.operation-sequence li > span, .operation-sequence li small, .operation-sequence li:not(.filled) small { color: #596579; }.operation-sequence li > span { font-size: 9px; }.operation-sequence li small { font-size: 10px; }
 .rotation-process-preview { grid-row: 5; margin-top: 12px; padding: 12px; overflow: hidden; border: 1px solid #cbdedb; border-radius: 13px; background: #f7fbfa; }.rotation-process-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }.rotation-process-head > div:first-child { min-width: 0; display: grid; gap: 3px; }.rotation-process-head > div:first-child b { color: #29453f; font-size: 11px; }.rotation-process-head > div:first-child small { color: #6f7f7c; font-size: 8px; line-height: 1.45; }.rotation-replay-source { display: flex; flex: 0 0 auto; padding: 3px; border-radius: 9px; background: #e7efed; }.rotation-replay-source button { min-height: 44px; padding: 6px 9px; border: 0; border-radius: 7px; color: #526660; background: transparent; font-size: 9px; font-weight: 800; }.rotation-replay-source button[aria-pressed="true"] { color: #fff; background: #237b76; box-shadow: 0 2px 6px rgba(35,123,118,.2); }
 .rotation-process-status { min-height: 36px; margin-top: 9px; padding: 7px 9px; display: flex; align-items: center; gap: 8px; border: 1px solid #d8e5e2; border-radius: 9px; background: #fff; }.rotation-process-status span { padding: 3px 6px; border-radius: 5px; color: #1f6e67; background: #eaf6f4; font-size: 7px; font-weight: 850; }.rotation-process-status b { min-width: 0; overflow: hidden; color: #405752; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-.rotation-process-controls { margin-top: 8px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }.rotation-process-controls button { min-width: 0; min-height: 44px; padding: 5px; display: flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid #cbd9d6; border-radius: 9px; color: #4e6661; background: #fff; }.rotation-process-controls button:hover:not(:disabled) { border-color: #70aaa4; background: #eef8f6; }.rotation-process-controls button:focus-visible, .rotation-process-track button:focus-visible, .rotation-replay-source button:focus-visible { outline: 3px solid rgba(18,103,214,.28); outline-offset: 2px; }.rotation-process-controls button:disabled { opacity: .42; }.rotation-process-controls button.is-play { color: #fff; border-color: #237b76; background: #237b76; }.rotation-process-controls button > span { font-size: 13px; line-height: 1; }.rotation-process-controls button > b { min-width: 0; font-size: 8px; white-space: nowrap; }
+.rotation-process-controls { margin-top: 8px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }.rotation-process-controls button { min-width: 0; min-height: 44px; padding: 5px; display: flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid #cbd9d6; border-radius: 9px; color: #4e6661; background: #fff; }.rotation-process-controls button:hover:not(:disabled) { border-color: #70aaa4; background: #eef8f6; }.rotation-process-controls button:focus-visible, .rotation-process-track button:focus-visible, .rotation-replay-source button:focus-visible { outline: 3px solid rgba(18,103,214,.28); outline-offset: 2px; }.rotation-process-controls button:disabled { opacity: .42; }.rotation-process-controls button.is-play, .rotation-process-controls button.is-play:hover:not(:disabled) { color: #fff; border-color: #237b76; background: #237b76; }.rotation-process-controls button.is-play:hover:not(:disabled) { background: #1a625e; }.rotation-process-controls button > span { font-size: 13px; line-height: 1; }.rotation-process-controls button > b { min-width: 0; font-size: 8px; white-space: nowrap; }
 .rotation-process-track { min-width: 0; margin-top: 9px; padding: 2px 1px 6px; overflow-x: auto; overscroll-behavior-inline: contain; scrollbar-color: #9abcb7 #e7efed; scrollbar-width: thin; scroll-snap-type: x proximity; }.rotation-process-track ol { min-width: 738px; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(9, minmax(74px, 1fr)); gap: 7px; list-style: none; }.rotation-process-track li { min-width: 0; }.rotation-process-track li > button { width: 100%; min-height: 105px; padding: 6px 4px; display: grid; grid-template-rows: auto 58px auto; place-items: center; gap: 2px; border: 1px solid #d7e1df; border-radius: 10px; color: #596d68; background: #fff; scroll-snap-align: center; }.rotation-process-track li > button.is-current { border-color: #237b76; box-shadow: inset 0 0 0 1px #237b76, 0 4px 12px rgba(35,123,118,.12); background: #edf8f6; }.rotation-process-track li > button:disabled { border-style: dashed; color: #9aa7a4; background: #f5f7f6; opacity: .72; }.rotation-process-track button > span { font-size: 7px; font-weight: 800; }.rotation-process-track button > i { width: 34px; height: 34px; display: grid; place-items: center; border: 1px dashed #cbd5d3; border-radius: 8px; color: #9aa7a4; font-size: 10px; font-style: normal; }.rotation-process-track button > small { max-width: 100%; overflow: hidden; font-size: 7px; text-overflow: ellipsis; white-space: nowrap; }.rotation-process-track .rotation-shape-wrap { width: 58px; height: 58px; }.rotation-process-track .rotation-shape.letter b { font-size: 40px; }.rotation-process-track .rotation-tile-grid { width: 40px; height: 40px; }.rotation-process-note { margin: 7px 0 0; color: #71817d; font-size: 8px; line-height: 1.45; }
 .rotation-click-meter { grid-row: 4; height: 5px; margin: 8px 0 0 81px; overflow: hidden; border-radius: 999px; background: #e6eaef; }.rotation-click-meter i { height: 100%; display: block; border-radius: inherit; background: linear-gradient(90deg, #237b76, #5f70dc); transition: width .18s ease; }
 .rotation-submit-row { grid-row: 3; margin-top: 9px; display: flex; align-items: center; justify-content: flex-end; gap: 7px; }.rotation-submit-row > span { margin-right: auto; display: flex; align-items: baseline; gap: 3px; color: #596579; font-size: 10px; }.rotation-submit-row > span b { color: #25364b; font-size: 20px; font-variant-numeric: tabular-nums; }.rotation-submit-row > span small { color: #7e8999; font-size: 9px; }.rotation-submit-row button { min-height: 44px; }.rotation-submit-row button:not(.primary-submit) { padding: 9px 12px; border: 1px solid #cfd6df; border-radius: 9px; color: #596579; background: #fff; font-size: 10px; }.rotation-submit-row button:not(.primary-submit):hover:not(:disabled) { border-color: #9da9b8; background: #f6f8fa; }.rotation-submit-row button:disabled { opacity: .48; }.rotation-submit-row kbd { margin-left: 5px; padding: 2px 4px; border: 1px solid currentColor; border-radius: 4px; color: inherit; background: transparent; box-shadow: none; font: 700 8px/1 system-ui, sans-serif; opacity: .72; }
@@ -1865,7 +1865,6 @@ body {
   }
   .hero-primary { min-width: 0; width: 100%; }
   .hero-guide { width: 100%; }
-  .workspace-actions > button, .game-nback .workspace-actions > button { width: 44px; min-height: 44px; }
   .review-game-head select, .review-game-head > div:last-child > button, .review-attempt-list > button, .review-dialog-footer button { min-height: 44px; }
   .review-game-tabs, .review-attempt-list { scrollbar-width: none; -ms-overflow-style: none; scroll-snap-type: x proximity; }
   .review-game-tabs::-webkit-scrollbar, .review-attempt-list::-webkit-scrollbar { display: none; }
@@ -2198,7 +2197,16 @@ body {
 .appointment-round-picker label { min-height: 44px; align-items: center; }
 .appointment-round-picker input { width: 20px; height: 20px; margin-top: 0; }
 .path-type-index footer a { min-height: 44px; display: inline-flex; align-items: center; }
-.game-nback .workspace-actions > button { width: 44px; min-width: 44px; min-height: 44px; }
+/* 글자 버튼은 한 줄로 두고 줄어들지 않는다. 글자를 두 자로 줄이는 폭 620 이하와 높이 600 이하에서만 44px 정사각형이다. */
+.workspace-actions > button { flex: none; white-space: nowrap; }
+.workspace-head h2 { word-break: keep-all; }
+@media (min-width: 621px) and (max-width: 760px) {
+  .workspace-head h2 { font-size: 18px; }
+  .workspace-progress { width: 150px; }
+}
+@media (max-width: 620px), (max-height: 600px) {
+  .game-nback .workspace-actions > button { width: 44px; min-width: 44px; min-height: 44px; }
+}
 
 /* Prevent compact status labels and footer actions from collapsing below one
    readable/tappable unit at narrow widths. */
@@ -2799,8 +2807,18 @@ body {
 /* Rotation result: stacked layouts put it below the controls, so pin it to the
    bottom of the play area until the reader scrolls to its natural place. */
 @media (max-width: 900px) and (min-height: 601px), (max-width: 900px) and (orientation: portrait) {
-  .rotation-review { position: sticky; z-index: 7; bottom: 0; padding: 11px 13px; box-shadow: 0 -8px 24px rgba(31, 43, 62, .16); }
-  .rotation-review > header { gap: 8px; }
+  /* 높이 약 175px. 500×700에서도 위쪽 시작·목표 그림과 다음 문제 버튼이 함께 보여야 한다. */
+  .rotation-review { position: sticky; z-index: 7; bottom: 0; padding: 9px 12px; box-shadow: 0 -8px 24px rgba(31, 43, 62, .16); }
+  .rotation-review > header { flex-direction: row; align-items: center; gap: 8px; }
+  .rotation-review > header > div { min-width: 0; gap: 2px; word-break: keep-all; }
+  .rotation-review dl { width: auto; flex: none; gap: 5px; }
+  .rotation-review dl > div { min-width: 0; padding: 3px 7px; flex: none; }
+  .rotation-review dt { white-space: nowrap; }
+  .rotation-review dd { margin-top: 0; }
+  .rotation-answer-compare { margin-top: 8px; grid-template-columns: 1fr 1fr; }
+  .rotation-answer-compare > div { padding: 5px 9px; }
+  .rotation-answer-compare b { margin-top: 1px; line-height: 1.35; }
+  .rotation-review > button { min-height: 44px; margin-top: 8px; padding-block: 8px; }
 }
 
 /* Candidate onboarding: independent, unscored rule checks before a timed run. */
@@ -3175,6 +3193,9 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
    control stays visible without an internal scroll. */
 @media (min-width: 901px) and (min-height: 601px) and (max-height: 760px) {
   .game-number .workspace-body { padding-block: 22px; }
+}
+/* 한 줄로 쌓으면 본문 안쪽 642px, 창 높이 861px부터 다 들어간다. 그보다 낮으면 두 열로 놓는다. */
+@media (min-width: 901px) and (min-height: 601px) and (max-height: 860px) {
   .game-rotation .workspace-body { padding: 10px 16px; }
   .rotation-stage-layout {
     width: min(1080px, 100%);
