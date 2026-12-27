@@ -418,11 +418,13 @@ test('유형별 전체 수의 형식이 틀리면 전체를 거절한다', () =>
   }
 });
 
-test('24KiB 복습 100판이 담긴 백업도 앱이 정한 5MB 안에서 다시 가져온다', () => {
+test('큰 복습 100판이 담긴 백업도 앱이 정한 5MB 안에서 다시 가져온다', () => {
   const events = Array.from({ length: MAX_ROTATION_EVENTS }, (_, index) => ({ index, action: 'left', elapsedMs: index * 100, chargedClicks: index, remainingOptimal: 1, inefficient: true }));
   const attempts = Array.from({ length: 8 }, (_, index) => rotationAttempt({ id: `rotation-${index}`, index, events }));
   const results = Array.from({ length: 100 }, (_, index) => session({ id: `session-${index}`, gameId: 'rotation', review: reviewPayload(attempts, 'rotation') as unknown as SessionResult['review'] }));
   assert.ok(new TextEncoder().encode(JSON.stringify(results[0].review)).byteLength > 20_000);
-  const parsed = expectSuccess(parsePracticeResultsBackup(createPracticeResultsBackup(results, new Date(exportedAt))));
+  const raw = createPracticeResultsBackup(results, new Date(exportedAt));
+  assert.ok(raw.length < JSON.stringify(results).length * 1.1, '들여쓰기로 파일이 커지지 않는다');
+  const parsed = expectSuccess(parsePracticeResultsBackup(raw));
   assert.equal(parsed.results.length, 100);
 });
