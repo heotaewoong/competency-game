@@ -6,7 +6,7 @@ import Image from 'next/image';
 import { GameThumbnail } from './components/game-thumbnail';
 import { games, type GameId, type SessionResult } from './lib/game-data';
 import { REVIEW_SCHEMA_VERSION, aggregateReviewErrors, hasReviewData, sanitizeReviewPayload } from './lib/review-data';
-import { getStorageSafely, mergeSessionResults, persistSessionResults, type PersistSessionResultsResult } from './lib/result-storage';
+import { MAX_DETAILED_RESULTS, MAX_STORED_RESULTS, countDetailedSessions, countUniqueSessions, getStorageSafely, mergeSessionResults, persistSessionResults, type PersistSessionResultsResult } from './lib/result-storage';
 import {
   LEGACY_RESULTS_STORAGE_KEY,
   LEGACY_V3_RESULTS_STORAGE_KEY,
@@ -19,11 +19,11 @@ import {
   resultsStorageKey,
   serializeResultsEnvelope,
 } from './lib/result-envelope';
-import { getResultComparisonKey, getResultMode, type ResultMode } from './lib/result-comparison';
+import { getComparisonExclusion, getResultComparisonKey, getResultMode, summarizeModeBest, type ModeBest, type ResultMode } from './lib/result-comparison';
 import { formatResultScore, resultErrorLabel, resultScoreLabel } from './lib/result-display';
 import { isReviewPayloadStructurallyValid } from './lib/practice-backup';
 import { resolveReadinessOverall } from './lib/readiness';
-import { chooseTrainingRecommendation, type RecommendationReason } from './lib/training-recommendation';
+import { RECENT_SESSION_WINDOW, chooseTrainingRecommendation, summarizeRecentErrors, type RecommendationReason } from './lib/training-recommendation';
 import { clearTrainingBundleLaunch, completeTrainingBundle, createTrainingBundle, launchTrainingBundle, type TrainingBundle, type TrainingBundleTicket } from './lib/training-bundle';
 import { AccessibilityBootstrap, ReadinessCenter, READINESS_STORAGE_KEY, captureCurrentReadinessAssessment, parseSavedReadinessSummary, type SavedReadinessSummary } from './components/readiness-center';
 import type { DataManagementActionResult } from './components/data-management-dialog';
@@ -70,6 +70,7 @@ const DataManagementDialog = dynamic(() => loadDataManagementDialog().then((modu
 
 const FUTURE_REVIEW_BACKUP_KEY = 'nineflow-practice-results-future-backup';
 const CORRUPT_RESULTS_BACKUP_KEY = 'nineflow-practice-results-corrupt-backup';
+const DAMAGED_RECORD_STEPS = "'백업·복원'에서 JSON 백업을 받고 전체 기록을 삭제한 뒤 그 파일을 가져오면, 화면에 보이는 기록을 살리고 다시 저장할 수 있습니다.";
 const ORDER_STORAGE_KEY = 'nineflow-game-order-v2';
 const DIFFICULTY_SOURCE_URL = 'https://recruit.jobda.im/hubfs/TREND%20REPORT_HR%20%EA%B3%A0%EB%AF%BC%EC%9E%88%EC%8A%B5%EB%8B%88%EB%8B%A4_2%ED%8E%B8.pdf';
 const DIFFICULTY_REVIEW_URLS = [
@@ -90,6 +91,7 @@ const recommendationButtonLabels: Record<RecommendationReason, string> = {
   'first-session': '첫 연습 추천',
   unpracticed: '아직 안 해본 게임',
   'recurring-error': '반복 오류 다시 보기',
+  'needs-more-data': '한 판 더 확인할 게임',
   'least-recent': '오래 쉰 게임 점검',
 };
 function revalidateReadinessSummary(saved: SavedReadinessSummary) {
@@ -262,22 +264,34 @@ function formatCompletedAt(value: string) {
 function summarizeSessions(sessions: SessionResult[]) {
   const latest = sessions[0];
   const mode = latest ? getResultMode(latest) : null;
-  const comparisonKey = latest ? getResultComparisonKey(latest) : null;
-  const comparableSessions = comparisonKey ? sessions.filter((result) => getResultComparisonKey(result) === comparisonKey) : [];
   return {
     latest,
     mode,
-    comparisonAvailable: comparisonKey !== null,
-    comparableSessions,
-    best: comparableSessions.length ? Math.max(...comparableSessions.map((result) => result.accuracy)) : 0,
+    practiceBest: summarizeModeBest(sessions, 'practice'),
+    simulationBest: summarizeModeBest(sessions, 'simulation'),
   };
 }
 
-function storageMessage(outcome: PersistSessionResultsResult) {
+function modeBestLabel(modeLabel: string, best: ModeBest | null) {
+  return `${modeLabel} 최고${best?.fromOtherSettings ? ' (다른 설정)' : ''}`;
+}
+
+/** 마지막 판이 최고 기록 비교에 들어가는지 화면 읽기 문구로 알려 준다. */
+function latestComparisonNote(latest: SessionResult) {
+  const exclusion = getComparisonExclusion(latest);
+  if (exclusion === 'visibility') return '최근 판은 탭을 벗어나 최고 기록 비교에서 뺐습니다';
+  if (exclusion === 'manual-pause') return '최근 판은 중간에 멈춰 최고 기록 비교에서 뺐습니다';
+  return getResultComparisonKey(latest) ? '최고 점수는 연습과 실전형을 따로 계산합니다' : '최근 판은 설정 정보가 없는 이전 기록이라 최고 기록 비교에서 뺐습니다';
+}
+
+function storageMessage(outcome: PersistSessionResultsResult, droppedSessions = 0, addedSession = false) {
   if (!outcome.stored) return '브라우저 저장 공간을 사용할 수 없습니다. 이번 기록은 현재 화면에는 보이지만 새로고침하면 사라질 수 있습니다.';
   if (outcome.sessionsPruned > 0) return `저장 공간을 확보하기 위해 오래된 세션 ${outcome.sessionsPruned}개를 정리했습니다. 가장 최신 기록은 유지됩니다.`;
   if (outcome.summariesPruned > 0) return '저장 공간을 확보하기 위해 오래된 복습 통계를 정리했습니다. 게임 점수 기록은 유지됩니다.';
+  if (droppedSessions > 0) return `점수 기록은 최근 ${MAX_STORED_RESULTS}판까지 보관합니다. 가장 오래된 ${droppedSessions}판을 지웠습니다. 계속 남겨 두려면 '백업·복원'에서 파일로 받아 두세요.`;
+  if (outcome.detailLimitSessions > 0) return `문항별 복습은 최근 ${MAX_DETAILED_RESULTS}판까지 보관합니다. 오래된 ${outcome.detailLimitSessions}판은 문항별 화면만 정리했고, 점수와 오류 통계는 그대로 남아 있습니다.`;
   if (outcome.detailPruned > 0) return '저장 공간을 확보하기 위해 오래된 문항별 화면만 정리했습니다. 점수와 오류 통계는 유지됩니다.';
+  if (addedSession && countDetailedSessions(outcome.storedResults) === MAX_DETAILED_RESULTS - 10) return `문항별 복습은 최근 ${MAX_DETAILED_RESULTS}판까지 보관하는데 지금 ${MAX_DETAILED_RESULTS - 10}판입니다. 오래된 복습도 남겨 두고 싶으면 '백업·복원'에서 파일로 받아 두세요.`;
   return '';
 }
 
@@ -486,7 +500,7 @@ export default function Home() {
             try { window.localStorage.setItem(CORRUPT_RESULTS_BACKUP_KEY, rawSavedResults); } catch { /* 원본 키는 덮어쓰지 않는다. */ }
           }
           restoredResults = sanitized;
-          if (!restoredNotice) restoredNotice = '손상된 연습 기록을 감지해 원본을 덮어쓰지 않았습니다. 정상 항목만 화면에 표시하며, 백업만 가져오기 전에 사이트 저장소를 확인해 주세요.';
+          if (!restoredNotice) restoredNotice = '손상된 연습 기록을 감지해 원본을 덮어쓰지 않았습니다. 정상 항목만 화면에 표시하며 새 결과는 저장되지 않습니다. ' + DAMAGED_RECORD_STEPS;
         } else {
           const outcome = persistResultsEnvelope(storage, restoredGeneration, sanitized);
           restoredResults = outcome.stored ? outcome.storedResults : sanitized;
@@ -672,7 +686,7 @@ export default function Home() {
       }
       const normalizedStored = normalizeStoredSessionResults(parsed);
       if (!normalizedStored) {
-        const message = '기존 브라우저 기록에 손상된 항목이 있어 원본 보호를 위해 이번 결과를 저장하지 않았습니다.';
+        const message = `기존 브라우저 기록에 손상된 항목이 있어 원본 보호를 위해 이번 결과를 저장하지 않았습니다. ${DAMAGED_RECORD_STEPS}`;
         return keepInMemory(message);
       }
       storedSnapshot = normalizedStored;
@@ -681,7 +695,8 @@ export default function Home() {
       return keepInMemory(message);
     }
 
-    const next = mergeSessionResults([result], resultsRef.current, storedSnapshot);
+    const previousResults = resultsRef.current;
+    const next = mergeSessionResults([result], previousResults, storedSnapshot);
     const outcome = persistResultsEnvelope(storage, generationBefore, next);
     try {
       const generationAfter = storage.getItem(RESULTS_GENERATION_KEY);
@@ -699,7 +714,8 @@ export default function Home() {
     } catch { /* 저장 결과는 아래 outcome으로 안전하게 처리한다. */ }
     resultsRef.current = outcome.stored ? outcome.storedResults : next;
     setResults(resultsRef.current);
-    const message = storageMessage(outcome);
+    const droppedSessions = countUniqueSessions([result], previousResults, storedSnapshot) - next.length;
+    const message = storageMessage(outcome, droppedSessions, true);
     setStorageNotice(message);
     return message;
   }
@@ -785,7 +801,7 @@ export default function Home() {
   const lastResult = results[0];
   const lastResultMode = lastResult ? getResultMode(lastResult) : null;
   const lastResultModeLabel = lastResultMode ? resultModeLabels[lastResultMode] : '';
-  const recommendation = chooseTrainingRecommendation(results, recurringErrors, games.map((game) => game.id));
+  const recommendation = chooseTrainingRecommendation(results, summarizeRecentErrors(results), games.map((game) => game.id));
   const featuredGame = games.find((game) => game.id === recommendation.gameId) ?? games[0];
   const featuredResult = results.find((result) => result.gameId === featuredGame.id);
   const featuredResultMode = featuredResult ? getResultMode(featuredResult) : null;
@@ -798,18 +814,24 @@ export default function Home() {
   const recommendationTitle = !resultsLoaded
     ? '연습 기록을 확인하고 있어요.'
     : recommendation.reason === 'recurring-error' && recommendation.error
-    ? `${featuredGame.title}, 반복된 ${recommendation.error.label}부터 점검해요.`
+    ? `${featuredGame.title}, 최근 오류율이 ${recommendation.restedGameId ? '다음으로' : '가장'} 높아요.`
     : recommendation.reason === 'unpracticed'
       ? `${featuredGame.title}, 아직 만들지 않은 기록을 채워요.`
+      : recommendation.reason === 'needs-more-data'
+      ? `${featuredGame.title}, 한 판 더 하면 비교할 수 있어요.`
       : recommendation.reason === 'least-recent'
         ? `${featuredGame.title}, 가장 오래 쉰 감각을 다시 깨워요.`
         : `${featuredGame.title}로 조작부터 익혀요.`;
+  const restedGame = games.find((game) => game.id === recommendation.restedGameId);
+  const restedPrefix = restedGame ? `방금 연속으로 한 '${restedGame.title}' 대신 추천합니다. ` : '';
   const recommendationCopy = !resultsLoaded
     ? '이 브라우저의 기록을 불러온 뒤 다음 연습을 추천해 드릴게요.'
     : recommendation.reason === 'recurring-error' && recommendation.error
-    ? `같은 비교 조건에서 ${recommendation.error.sessionCount}개 세션, ${recommendation.error.count}회 확인된 오류입니다. 한 유형만 짧게 다시 풀어보세요.`
+    ? `${restedPrefix}최근 ${RECENT_SESSION_WINDOW}판 안에서 ${recommendation.error.attemptedCount}번 중 ${recommendation.error.count}번(${recommendation.error.rate}%) 틀리거나 놓쳤고, 가장 많이 나온 이유는 '${recommendation.error.label}'입니다.`
     : recommendation.reason === 'unpracticed'
       ? '아직 완료 기록이 없는 게임입니다. 시간 제한 없는 연습으로 조작과 규칙부터 확인하세요.'
+      : recommendation.reason === 'needs-more-data'
+      ? `${restedPrefix}이 게임은 아직 한 판만 해서 약한지 판단하기 어렵습니다.`
       : recommendation.reason === 'least-recent'
         ? '모든 게임을 경험했습니다. 가장 오래 연습하지 않은 게임을 짧게 다시 점검하세요.'
         : '규칙이 단순해 연습 모드와 실전형의 차이를 익히기 좋습니다.';
@@ -851,7 +873,7 @@ export default function Home() {
       }
       const normalizedStored = normalizeStoredSessionResults(parsed);
       if (!normalizedStored) {
-        return { ok: false, message: '현재 브라우저 기록에 손상된 항목이 섞여 있어 원본 보호를 위해 가져오기를 중지했습니다.' };
+        return { ok: false, message: '현재 브라우저 기록에 손상된 항목이 섞여 있어 원본 보호를 위해 가져오기를 중지했습니다. ' + DAMAGED_RECORD_STEPS };
       }
       storedSnapshot = normalizedStored;
     } catch {
@@ -881,7 +903,7 @@ export default function Home() {
     const retainedImported = outcome.storedResults.filter((result) => imported.some((item) => item.id === result.id)).length;
     const newlyAdded = outcome.storedResults.filter((result) => imported.some((item) => item.id === result.id) && !existingIds.has(result.id)).length;
     const excluded = Math.max(0, uniqueCandidateIds.size - outcome.storedResults.length);
-    const capNotice = excluded > 0 ? ` 최신 100개 보관 기준에 따라 오래된 기록 ${excluded}개는 제외됐습니다.` : '';
+    const capNotice = excluded > 0 ? ` 최근 ${MAX_STORED_RESULTS}판 보관 기준에 따라 오래된 기록 ${excluded}개는 제외됐습니다.` : '';
     return { ok: true, message: `백업 기록 ${retainedImported}개를 확인해 기존 기록과 합쳤습니다. 새로 추가 ${newlyAdded}개, 현재 총 ${outcome.storedResults.length}개입니다.${capNotice}` };
   }
 
@@ -981,7 +1003,7 @@ export default function Home() {
               </div>
             </div>
             {featuredResult ? (
-              <dl className="continue-stats"><div><dt>최근 {resultScoreLabel(featuredResult)}</dt><dd>{formatResultScore(featuredResult)}</dd></div><div><dt>최근 {resultErrorLabel(featuredResult)}</dt><dd>{featuredResult.errors}</dd></div><div><dt>동일 설정</dt><dd>{featuredComparisonKey ? `${featuredComparableResults.length}회` : '설정 없음'}</dd></div></dl>
+              <dl className="continue-stats"><div><dt>최근 {resultScoreLabel(featuredResult)}</dt><dd>{formatResultScore(featuredResult)}</dd></div><div><dt>최근 {resultErrorLabel(featuredResult)}</dt><dd>{featuredResult.errors}</dd></div><div><dt>동일 설정</dt><dd>{featuredComparisonKey ? `${featuredComparableResults.length}회` : getComparisonExclusion(featuredResult) ? '비교 제외' : '설정 없음'}</dd></div></dl>
             ) : (
               <div className="continue-tip"><b>{resultsLoaded ? '처음이라면' : '기록 확인 중'}</b><span>설명을 켠 연습 모드로 시작해 조작부터 익혀보세요.</span></div>
             )}
@@ -1049,7 +1071,7 @@ export default function Home() {
         <div className="game-grid">
           {orderedGames.map((game) => {
             const sessions = results.filter((result) => result.gameId === game.id);
-            const { latest: last, mode, comparisonAvailable, comparableSessions, best } = summarizeSessions(sessions);
+            const { latest: last, mode, practiceBest, simulationBest } = summarizeSessions(sessions);
             const modeLabel = mode ? resultModeLabels[mode] : '';
             const summaryId = `${game.id}-summary`;
             return (
@@ -1065,10 +1087,10 @@ export default function Home() {
                     <h3>{game.title}</h3>
                     <p id={summaryId}>{game.rule}</p>
                   </div>
-                  <dl className="card-record" aria-busy={!resultsLoaded} aria-label={!resultsLoaded ? '이 게임의 기록 확인 중' : last ? (comparisonAvailable ? `${modeLabel} 안에서 비교한 이 게임의 기록` : `${modeLabel}, 비교할 설정 정보가 없는 이전 기록`) : '이 게임의 기록 없음'}>
+                  <dl className="card-record" aria-busy={!resultsLoaded} aria-label={!resultsLoaded ? '이 게임의 기록 확인 중' : last ? `이 게임의 기록. ${latestComparisonNote(last)}` : '이 게임의 기록 없음'}>
                     <div><dt>{last ? `${modeLabel} 최근 ${resultScoreLabel(last)}` : '최근'}</dt><dd>{last ? formatResultScore(last) : '—'}</dd></div>
-                    <div><dt>{last ? `${modeLabel} 최고` : '최고'}</dt><dd>{last && comparisonAvailable ? `${best}%` : '—'}</dd></div>
-                    <div><dt>{last ? '동일 설정 횟수' : '횟수'}</dt><dd>{!resultsLoaded ? '—' : last && comparisonAvailable ? `${comparableSessions.length}회` : (last ? '설정 없음' : '0회')}</dd></div>
+                    <div><dt>{modeBestLabel('연습', practiceBest)}</dt><dd>{practiceBest ? `${practiceBest.best}%` : '—'}</dd></div>
+                    <div><dt>{modeBestLabel('실전형', simulationBest)}</dt><dd>{simulationBest ? `${simulationBest.best}%` : '—'}</dd></div>
                   </dl>
                   <div className="card-action">
                     <span>{game.time}</span>
@@ -1083,7 +1105,7 @@ export default function Home() {
       </section>
 
       <section className="records-section" id="records" aria-busy={!resultsLoaded} aria-labelledby="records-title">
-        <div className="records-heading"><div><span>나의 훈련 기록</span><h2 id="records-title">내 연습 기록</h2></div><p>최근 기록과 모드·분량·속도·집중·접근성 표시 설정이 같은 세션끼리만 최고 점수를 비교합니다.</p><button type="button" className="records-data-button" disabled={!resultsLoaded} onPointerEnter={preloadDataManagementDialog} onPointerDown={preloadDataManagementDialog} onFocus={preloadDataManagementDialog} onClick={() => setDataManagementOpen(true)}>백업·복원</button></div>
+        <div className="records-heading"><div><span>나의 훈련 기록</span><h2 id="records-title">내 연습 기록</h2></div><p>최고 점수는 연습과 실전형을 따로 보여 줍니다. 탭을 벗어나거나 실전형에서 멈춘 판은 뺍니다. 점수는 최근 {MAX_STORED_RESULTS}판, 문항별 복습은 최근 {MAX_DETAILED_RESULTS}판까지 이 브라우저에 보관합니다.</p><button type="button" className="records-data-button" disabled={!resultsLoaded} onPointerEnter={preloadDataManagementDialog} onPointerDown={preloadDataManagementDialog} onFocus={preloadDataManagementDialog} onClick={() => setDataManagementOpen(true)}>백업·복원</button></div>
         {recentResults.length ? <>
           <section className="home-review-center" aria-labelledby="home-review-title">
             <div className="home-review-heading"><div><span>틀린 이유 복습</span><h3 id="home-review-title">무엇을 반복해서 틀리는지 확인하세요.</h3><p>{scoredReviewResults.length ? `게임별 가장 최근 비교 문맥에서만 반복 횟수와 오류율을 계산합니다.${reviewableResults.length > scoredReviewResults.length ? ` 무응답 구간이 남은 세션 ${reviewableResults.length - scoredReviewResults.length}개도 문항별로 열 수 있습니다.` : scoredReviewResults.length < 5 ? ' 아직 표본이 적어 약점으로 단정하지 않습니다.' : ''}` : reviewableResults.length ? `${reviewableResults.length}개 세션의 무응답 구간이 복습에 남아 있습니다. 제출 전 놓친 문제부터 확인하세요.` : '이전 기록에는 문항별 데이터가 없습니다. 새 연습부터 자동으로 쌓입니다.'}</p></div><button type="button" onClick={(event) => openReview(event.currentTarget)}>복습 센터 열기 <span>→</span></button></div>
@@ -1091,9 +1113,9 @@ export default function Home() {
           </section>
           <div className="record-summary"><article><span>저장된 최근 연습</span><b>{results.length}회</b></article><article><span>최근 기록 게임</span><b>{practicedGames.length}<small>/ 9종</small></b></article><article><span>{lastResultModeLabel} 마지막 {resultScoreLabel(lastResult)}</span><b>{formatResultScore(lastResult)}</b></article></div>
           <div className="game-record-grid" aria-label="게임별 기록">
-            {practicedGames.map(({ game, latest, mode, comparisonAvailable, comparableSessions, best }) => <article key={game.id} className={`tone-${game.tone}`}>
+            {practicedGames.map(({ game, latest, mode, practiceBest, simulationBest }) => <article key={game.id} className={`tone-${game.tone}`}>
               <div><span>{game.no}</span><div><small>{game.skill}</small><b>{game.title}</b></div></div>
-              <dl aria-label={comparisonAvailable ? `${resultModeLabels[mode ?? 'unknown']}의 동일 설정 안에서 비교한 기록` : '비교할 설정 정보가 없는 이전 기록'}><div><dt>{resultModeLabels[mode ?? 'unknown']} 최근 {resultScoreLabel(latest)}</dt><dd>{formatResultScore(latest)}</dd></div><div><dt>동일 설정 최고</dt><dd>{comparisonAvailable ? `${best}%` : '—'}</dd></div><div><dt>동일 설정 횟수</dt><dd>{comparisonAvailable ? `${comparableSessions.length}회` : '설정 없음'}</dd></div></dl>
+              <dl aria-label={latestComparisonNote(latest)}><div><dt>{resultModeLabels[mode ?? 'unknown']} 최근 {resultScoreLabel(latest)}</dt><dd>{formatResultScore(latest)}</dd></div><div><dt>{modeBestLabel('연습', practiceBest)}</dt><dd>{practiceBest ? <>{practiceBest.best}% <small>{practiceBest.count}회 중</small></> : '—'}</dd></div><div><dt>{modeBestLabel('실전형', simulationBest)}</dt><dd>{simulationBest ? <>{simulationBest.best}% <small>{simulationBest.count}회 중</small></> : '—'}</dd></div></dl>
               <div className="game-record-actions">{hasReviewData(latest.review) ? <button type="button" onClick={(event) => openReview(event.currentTarget, latest.id)} aria-label={`${game.title} 최근 세션 복습`}>{latest.review?.attempts.length ? '복습' : '통계'}</button> : <span>복습 기록 없음</span>}<button type="button" onPointerEnter={preloadGameStage} onPointerDown={preloadGameStage} onFocus={preloadGameStage} onClick={(event) => openGame(game.id, event.currentTarget)} aria-label={`${game.title} 다시 연습`}>다시 연습 <span aria-hidden="true">→</span></button></div>
             </article>)}
           </div>

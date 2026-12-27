@@ -9,6 +9,7 @@ import {
   aggregateReviewErrors,
   getReviewAggregationContext,
   getReviewErrorMeta,
+  getRotationTransformCounts,
   hasReviewData,
   replayRotationEvents,
   rotationActionLabel,
@@ -291,14 +292,11 @@ export function ReviewDialog({ results, onClose, onPracticeGame, initialSessionI
   const rotationTransformSummaries = useMemo(() => {
     if (selectedGameId !== 'rotation') return [];
     const stats = new Map<RotationTransformId, { attempts: number; completed: number }>();
-    selectedContextSessions.forEach((session) => session.review.attempts.forEach((attempt) => {
-      if (attempt.kind !== 'rotation' || !attempt.puzzle.transformId) return;
-      // 실전형 구간이 바뀌며 열린 채로 끝난 문항은 제출 시도가 아니므로 유형 통계에서 제외한다.
-      if (attempt.phaseEnded) return;
-      const current = stats.get(attempt.puzzle.transformId) ?? { attempts: 0, completed: 0 };
-      current.attempts += 1;
-      if (attempt.status !== 'error') current.completed += 1;
-      stats.set(attempt.puzzle.transformId, current);
+    // 저장된 상세는 틀린 문제 위주로 줄어 있으므로, 줄이기 전에 센 유형별 수로만 완성률을 낸다.
+    selectedContextSessions.forEach((session) => Object.entries(getRotationTransformCounts(session.review) ?? {}).forEach(([id, [attempts, completed]]) => {
+      const transformId = id as RotationTransformId;
+      const current = stats.get(transformId) ?? { attempts: 0, completed: 0 };
+      stats.set(transformId, { attempts: current.attempts + attempts, completed: current.completed + completed });
     }));
     return [...stats.entries()].map(([transformId, stat]) => {
       const definition = rotationTransformDefinition(transformId);
@@ -311,6 +309,16 @@ export function ReviewDialog({ results, onClose, onPracticeGame, initialSessionI
       };
     }).sort((left, right) => left.completion - right.completion || right.attempts - left.attempts).slice(0, 5);
   }, [selectedContextSessions, selectedGameId]);
+  const partialRotationSessions = selectedGameId === 'rotation'
+    ? selectedContextSessions.filter((session) => getRotationTransformCounts(session.review) === null).length
+    : 0;
+  const omittedDetailCount = selectedReviewSummary?.omittedDetailCount ?? 0;
+  const storedAttemptCount = selectedSession?.review.attempts.length ?? 0;
+  const coverageNote = omittedDetailCount > 0 && storedAttemptCount > 0
+    ? errorsOnly
+      ? `오류·점검 ${Math.max(selectedReviewSummary?.reviewPointCount ?? 0, visibleAttempts.length)}문제 중 ${visibleAttempts.length}문제 표시 (전체 ${storedAttemptCount + omittedDetailCount}문제). 저장 공간 때문에 맞은 문제부터 줄여 저장합니다.`
+      : `전체 ${storedAttemptCount + omittedDetailCount}문제 중 ${storedAttemptCount}문제 표시. 저장 공간 때문에 맞은 문제부터 줄여 저장합니다.`
+    : '';
   const selectedGame = getGame(selectedGameId);
 
   useEffect(() => {
@@ -429,13 +437,14 @@ export function ReviewDialog({ results, onClose, onPracticeGame, initialSessionI
               <div><label>세션·비교 기준<select value={selectedSession?.id ?? ''} onChange={(event) => { const nextSession = sessionsByGame.find((session) => session.id === event.target.value); setSelectedSessionId(event.target.value); setSelectedAttemptId(''); setErrorsOnly((nextSession?.review.summary.reviewPointCount ?? 0) > 0); }}>{sessionsByGame.map((session) => <option key={session.id} value={session.id}>{formatDate(session.completedAt)} · {resultScoreLabel(session)} {formatResultScore(session)} · {getReviewAggregationContext(session).label}</option>)}</select></label><button type="button" aria-pressed={errorsOnly} onClick={() => { setErrorsOnly((value) => !value); setSelectedAttemptId(''); }}>{errorsOnly ? '오류·점검만' : '전체 시도'}</button>{onPracticeGame && <button type="button" className="review-compact-practice-button" aria-label={`${selectedGame.title} 다시 연습`} onClick={() => onPracticeGame(selectedGameId)}>연습</button>}</div>
             </header>
 
-            {(selectedSummaries.length > 0 || (selectedGameId === 'rotation' && rotationTransformSummaries.length > 0)) && <div className="review-analysis-strips">
+            {(selectedSummaries.length > 0 || rotationTransformSummaries.length > 0 || partialRotationSessions > 0) && <div className="review-analysis-strips">
               {selectedSummaries.length > 0 && <section className="review-summary-list" aria-label={`${selectedGame.title} 오류 통계`}>
                 {selectedSummaries.map((summary) => <button type="button" key={`${summary.contextKey}-${summary.errorCode}`} onClick={() => selectError(summary)}><span><b>{summary.label}</b><em>{summary.count}/{summary.attemptedCount}회 · {summary.rate}% · {summary.sessionCount}개 세션</em></span><p>{summary.tip}</p></button>)}
               </section>}
-              {selectedGameId === 'rotation' && rotationTransformSummaries.length > 0 && <details className="review-rotation-type-summary">
-                <summary><span><b>세부 변환별 취약 순서</b><small>저장된 시도 중 완성률이 낮은 순 · 최대 5개</small></span><i aria-hidden="true" /></summary>
+              {(rotationTransformSummaries.length > 0 || partialRotationSessions > 0) && <details className="review-rotation-type-summary">
+                <summary><span><b>세부 변환별 취약 순서</b><small>제출한 문제 전체에서 완성률이 낮은 순 · 최대 5개</small></span><i aria-hidden="true" /></summary>
                 <div>{rotationTransformSummaries.map((summary) => <article key={summary.transformId}><span>{summary.group}</span><b>{summary.label}</b><dl><div><dt>완성률</dt><dd>{summary.completion}%</dd></div><div><dt>표본</dt><dd>{summary.attempts}문제</dd></div></dl></article>)}</div>
+                {partialRotationSessions > 0 && <p className="review-coverage-note">예전 기록 {partialRotationSessions}판은 맞은 문제 일부가 저장되지 않아 완성률 계산에서 뺐습니다.</p>}
               </details>}
             </div>}
 
@@ -446,6 +455,7 @@ export function ReviewDialog({ results, onClose, onPracticeGame, initialSessionI
 
               <div className="review-attempt-detail" role="region" aria-label="선택한 시도 상세. 방향키나 Page Up, Page Down으로 내용을 스크롤할 수 있습니다." tabIndex={0}>
                 <p className="sr-only" aria-live="polite">{selectedAttempt ? `${selectedAttempt.index + 1}번 시도 상세를 표시합니다.` : '표시할 시도가 없습니다.'}</p>
+                {coverageNote && <p className="review-coverage-note">{coverageNote}</p>}
                 {selectedAttempt?.kind === 'rotation' ? <RotationAttemptPanel key={`${selectedSession?.id ?? 'session'}-${selectedAttempt.id}`} attempt={selectedAttempt} /> : selectedAttempt ? <GenericAttemptPanel attempt={selectedAttempt} gameId={selectedGameId} /> : <p className="review-empty-copy">왼쪽에서 복습할 시도를 선택하세요.</p>}
               </div>
             </div>
