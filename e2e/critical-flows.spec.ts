@@ -272,15 +272,20 @@ test('길 만들기 연습은 경로가 맞아도 울타리 수가 다르면 같
   await expect(page.locator('.path-shell')).toBeVisible({ timeout: 8_000 });
 
   const choice = (cell: number, orientation: 'slash' | 'backslash') => page.locator(`.path-fence-choice[data-cell="${cell}"][data-orientation="${orientation}"]`);
-  await choice(4, 'backslash').click();
+  // 시드 0의 첫 문제다. 원래는 4\\, 9\\, 14/가 답이고 안내는 '3개로 줄여'였다.
+  // 한 세션에 같은 기본 배치가 겹치지 않게 문제를 고르는 순서를 바꿔, 지금은 최소 5개인 문제가 먼저 나온다.
+  await choice(4, 'slash').click();
   await choice(9, 'backslash').click();
-  await choice(14, 'slash').click();
+  await choice(2, 'slash').click();
+  await choice(1, 'slash').click();
+  await choice(6, 'backslash').click();
+  // 경로를 바꾸지 않는 여분의 울타리다.
   await choice(20, 'slash').click();
   const submit = page.getByRole('button', { name: '경로 확인' });
   await submit.click();
 
   await expect(page.locator('.workspace-progress')).toContainText('1 / 3 문제');
-  await expect(page.locator('.workspace-foot')).toContainText('경로는 맞지만 울타리 초과는 감점 조건입니다. 3개로 줄여 최대득점을 완성하세요.');
+  await expect(page.locator('.workspace-foot')).toContainText('경로는 맞지만 울타리 초과는 감점 조건입니다. 5개로 줄여 최대득점을 완성하세요.');
   await expect(submit).toBeEnabled();
   await choice(20, 'slash').click();
   await submit.click();

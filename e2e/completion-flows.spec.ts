@@ -163,10 +163,12 @@ test('약속 정하기 최소 연습을 끝까지 완료하고 복습 결과를 
 test('길 만들기 최소 연습을 UI 울타리 조작으로 완료하고 복습 결과를 저장한다', async ({ page }) => {
   const game = completionGames.path;
   const workspace = await startMinimumUntimedGame(page, game);
+  // 시드 0의 답이다. 원래는 [[4,'\\'],[9,'\\'],[14,'/']], [[0,'/'],[1,'\\'],[10,'/'],[16,'/']], [[11,'/'],[24,'\\'],[12,'/']]였다.
+  // 한 세션에 같은 기본 배치가 겹치지 않게 문제를 고르는 순서를 바꿔 같은 시드에서 다른 세 문제(최소 5개, 4개, 3개)가 나온다.
   const solutions = [
-    [[4, 'backslash'], [9, 'backslash'], [14, 'slash']],
-    [[0, 'slash'], [1, 'backslash'], [10, 'slash'], [16, 'slash']],
-    [[11, 'slash'], [24, 'backslash'], [12, 'slash']],
+    [[4, 'slash'], [9, 'backslash'], [2, 'slash'], [1, 'slash'], [6, 'backslash']],
+    [[0, 'slash'], [1, 'slash'], [3, 'backslash'], [20, 'slash']],
+    [[20, 'backslash'], [0, 'backslash'], [3, 'slash']],
   ] as const;
 
   for (let round = 0; round < solutions.length; round += 1) {

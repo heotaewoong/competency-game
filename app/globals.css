@@ -2730,7 +2730,7 @@ body {
   .game-path .workspace-body > .time-strip .deadline-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .game-path .workspace-body > .guided-pacing-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .game-path .workspace-foot { display: none; }
-  .game-path .workspace-foot:has(b:not(:empty)) { position: absolute; z-index: 12; left: calc(50% - 126px); bottom: 7px; width: max-content; max-width: 280px; min-height: 30px; padding: 5px 10px; display: flex; border: 1px solid #d7dde7; border-radius: 999px; background: rgba(255,255,255,.97); box-shadow: 0 7px 20px rgba(31,43,62,.12); pointer-events: none; transform: translateX(-50%); }
+  .game-path .workspace-foot:has(b:not(:empty)) { position: absolute; z-index: 12; left: calc(50% - 126px); bottom: 7px; width: max-content; max-width: 280px; min-height: 30px; padding: 5px 10px; display: flex; border: 1px solid #d7dde7; border-radius: 15px; background: rgba(255,255,255,.97); box-shadow: 0 7px 20px rgba(31,43,62,.12); pointer-events: none; transform: translateX(-50%); }
   .game-path .path-control-panel { grid-column: 1; grid-row: 2; }
   .game-path .path-shell { grid-column: 2; grid-row: 2; }
   .game-path .path-control-panel { padding: 4px; grid-template-columns: minmax(0, 1fr) 112px; gap: 4px; border-radius: 12px; }

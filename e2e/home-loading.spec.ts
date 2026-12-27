@@ -1802,8 +1802,8 @@ async function captureNumberRpsFirstBoard(firstFrame: Locator, gameId: 'number' 
         .map((label) => geometry(label, true)) }));
     const labelSelector = id === 'number'
       ? '.number-round-banner > span, .number-round-banner > b, .number-round-banner > em, .number-rule > span, .number-rule > em'
-      : '.round-label > span, .round-label > b, .rps-board article > span, .rps-board > div > b, .rps-question';
-    // The RPS relationship subtitle is intentionally display:none at these widths; real board names and choice labels remain required.
+      : '.round-label > span, .round-label > b, .rps-board article > span, .rps-board > div > b, .rps-board > div > span, .rps-question';
+    // 가위바위보 관계 설명(.rps-board > div > span)은 예전에 이 폭에서 숨겼지만 지금은 보이므로 함께 확인한다.
     const labels = [...frame.querySelectorAll<HTMLElement>(labelSelector)].map((label) => geometry(label, true));
     const deadline = frame.querySelector<HTMLElement>('.time-strip')!;
     const progress = frame.querySelector<HTMLElement>('.workspace-progress > i[role="progressbar"]')!;

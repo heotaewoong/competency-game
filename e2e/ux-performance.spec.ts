@@ -177,23 +177,27 @@ for (const textScale of ['standard', 'large'] as const) {
     for (let game = 0; game < 9; game += 1) {
       await cards.nth(game).click();
       const stage = page.locator('.stage-panel');
-      const brief = stage.locator('.intro-rule > p');
-      await expect(brief).toBeVisible();
+      // 원래는 문단이 하나였다. 마법약과 숫자 누르기에 짧은 안내 문단(.intro-rule-note)이 더 생겨 모든 문단을 같은 기준으로 확인한다.
+      const briefs = await stage.locator('.intro-rule > p').all();
+      expect(briefs.length).toBeGreaterThanOrEqual(1);
+      for (const brief of briefs) await expect(brief).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       const gameId = await stage.getAttribute('data-game');
 
       for (const viewport of [{ width: 320, height: 568 }, { width: 385, height: 778 }, { width: 844, height: 360 }]) {
         await page.setViewportSize(viewport);
-        const brokenWords = await brief.evaluate((element) => {
-          const text = element.firstChild!;
-          return [...(text.textContent ?? '').matchAll(/[가-힣]{2,}/g)].flatMap((match) => {
-            const range = document.createRange();
-            range.setStart(text, match.index!);
-            range.setEnd(text, match.index! + match[0].length);
-            return range.getClientRects().length > 1 ? [match[0]] : [];
+        for (const brief of briefs) {
+          const brokenWords = await brief.evaluate((element) => {
+            const text = element.firstChild!;
+            return [...(text.textContent ?? '').matchAll(/[가-힣]{2,}/g)].flatMap((match) => {
+              const range = document.createRange();
+              range.setStart(text, match.index!);
+              range.setEnd(text, match.index! + match[0].length);
+              return range.getClientRects().length > 1 ? [match[0]] : [];
+            });
           });
-        });
-        expect(brokenWords, `${gameId} ${viewport.width}×${viewport.height} 한글 어절`).toEqual([]);
+          expect(brokenWords, `${gameId} ${viewport.width}×${viewport.height} 한글 어절`).toEqual([]);
+        }
         const overflow = await stage.locator('.stage-intro').evaluate((element) => element.scrollWidth - element.clientWidth);
         expect(overflow, `${gameId} 가로 넘침`).toBeLessThanOrEqual(1);
         for (const start of await stage.locator('.intro-start-options button').all()) {
