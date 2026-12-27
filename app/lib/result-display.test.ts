@@ -61,7 +61,8 @@ test('두 라운드가 섞인 숫자 누르기는 일관성을 감추고 한 라
 test('코칭은 이번 판에서 가장 많이 나온 오류의 이름과 조언을 쓴다', () => {
   const coaching = resultCoaching(reviewed('rps', 30, 5, { 'rps-tie': 1, 'rps-loss': 3, timeout: 1 }));
   assert.match(coaching?.title ?? '', /지는 관계 선택.*30문제 중 3번/);
-  assert.match(coaching?.copy ?? '', /승리 고리/);
+  // 원래 기대값은 /승리 고리/였다. 짐·비김 조언이 서로 바뀌어 있던 것을 고치면서 '지는 패' 조언이 물음표 위치 확인으로 바뀌었다.
+  assert.match(coaching?.copy ?? '', /물음표 위치/);
   assert.equal(coaching?.next?.label, '비기는 패 선택');
   assert.notEqual(coaching?.next?.tip, coaching?.copy);
 });
