@@ -118,8 +118,8 @@ export const reviewErrorCatalog: Record<GameId, Record<string, ReviewErrorMeta>>
     timeout: { label: '시간 초과', tip: '연습 모드에서 과정 미리보기를 켜고 같은 유형을 더 긴 제한시간으로 다시 풀어 보세요.' },
   },
   rps: {
-    'rps-tie': { label: '비기는 패 선택', tip: '물음표가 누구의 패인지 먼저 정한 뒤 승리 관계를 한 번만 이동하세요.' },
-    'rps-loss': { label: '지는 관계 선택', tip: '가위→보→바위→가위의 승리 고리를 한 방향으로 고정하세요.' },
+    'rps-tie': { label: '비기는 패 선택', tip: '보이는 패를 그대로 따라 눌렀습니다. 같은 패는 비기니, 내가 이기는 관계로 한 번 바꿔서 고르세요.' },
+    'rps-loss': { label: '지는 관계 선택', tip: '물음표 위치를 거꾸로 봤을 가능성이 큽니다. 내 패인지 상대 패인지 먼저 확인하세요. 맞게 봤다면 가위는 보, 보는 바위, 바위는 가위를 이긴다는 순서를 다시 확인하세요.' },
     timeout: { label: '시간 초과', tip: '내 패 찾기와 상대 패 찾기를 분리해 충분히 익힌 뒤 혼합 속도를 올리세요.' },
   },
   appointment: {
@@ -152,8 +152,8 @@ export const reviewErrorCatalog: Record<GameId, Record<string, ReviewErrorMeta>>
     timeout: { label: '시간 초과', tip: '연습에서 제한시간을 넉넉히 두고 정확한 순서부터 익힌 다음, 시간을 조금씩 줄이세요.' },
   },
   count: {
-    'count-side': { label: '더 적은 쪽 선택', tip: '단어를 읽지 말고 빈 공간과 밀도를 비교하고, 차이가 작으면 구역별로 세세요.' },
-    timeout: { label: '응답 누락', tip: '중앙 시야를 유지하며 좌우 전체 밀도를 먼저 비교하세요.' },
+    'count-side': { label: '더 적은 쪽 선택', tip: '글자가 크거나 빽빽하게 모인 쪽이 꼭 더 많은 건 아닙니다. 좌우를 위아래 두세 구역으로 나눠 단어가 몇 개쯤인지 어림하세요.' },
+    timeout: { label: '응답 누락', tip: '가운데를 보면서 좌우를 한 번씩 훑고, 단어가 사라지면 더 많아 보인 쪽을 바로 고르세요.' },
   },
   mouse: {
     'mouse-miss': { label: '생쥐가 있던 칸 놓침', tip: '생쥐 위치와 대상 고양이 위치를 같은 6×6 좌표에 겹쳐 보세요.' },

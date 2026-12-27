@@ -9,6 +9,7 @@ import {
   getRotationTransformCounts,
   hasReviewData,
   replayRotationEvents,
+  reviewErrorCatalog,
   reviewPayloadBytes,
   rotationActionLabel,
   sanitizeReviewPayload,
@@ -16,6 +17,7 @@ import {
   type RotationReviewAttempt,
 } from './review-data.ts';
 import { SIMULATION_PRESET_VERSION } from './result-comparison.ts';
+import { buildRpsTrials } from './rps-game.ts';
 
 test('채점 응답이 없어도 열린 문제 상세가 있으면 복습 가능한 기록이다', () => {
   const payload = compactReviewPayload('rotation', [{
@@ -279,4 +281,16 @@ test('실전형에서 멈춘 판은 비교 제외 이유를 이름표에 남긴�
   const context = getReviewAggregationContext(session);
   assert.equal(context.comparable, false);
   assert.match(context.label, /일시 정지로 비교 제외/);
+});
+
+test('가위바위보 조언은 틀린 방식에 맞는다', () => {
+  // 물음표 위치를 거꾸로 보면 언제나 지는 관계가 되므로, 위치 확인 조언은 지는 쪽에 있어야 한다.
+  for (const trial of buildRpsTrials(30, 11)) {
+    const flipped = buildRpsTrials(9, 1).concat(buildRpsTrials(30, 2)).find((other) => other.shown === trial.shown && other.unknown !== trial.unknown);
+    assert.ok(flipped);
+    assert.notEqual(flipped.answer, trial.answer);
+    assert.notEqual(flipped.answer, trial.shown);
+  }
+  assert.match(reviewErrorCatalog.rps['rps-loss'].tip, /물음표 위치/);
+  assert.match(reviewErrorCatalog.rps['rps-tie'].tip, /그대로 따라/);
 });

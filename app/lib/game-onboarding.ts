@@ -25,10 +25,10 @@ export const ruleChecksByGame: Record<GameId, readonly [RuleCheckItem, RuleCheck
     },
     {
       id: 'rps-relation',
-      prompt: '관점이 바뀌는 문제에서 실수를 줄이는 가장 안전한 순서는 무엇인가요?',
-      choices: ['관점 확인 → 관계 판단 → 입력', '입력 → 관점 확인 → 수정', '속도만 높여 반복 입력'],
+      prompt: '나는 바위를 냈고 상대 패가 물음표입니다. 내가 이기려면 물음표에 무엇이 들어가야 하나요?',
+      choices: ['가위', '보', '바위'],
       correctIndex: 0,
-      explanation: '관점과 물음표 위치를 먼저 고정하고 승패 관계를 판단한 뒤 한 번만 입력합니다.',
+      explanation: '바위는 가위를 이깁니다. 상대 패가 물음표일 때는 내 패에 지는 패를 고릅니다. 보를 고르면 내가 집니다.',
     },
   ],
   rotation: [

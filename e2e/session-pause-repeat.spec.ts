@@ -1110,7 +1110,13 @@ for (const mode of ['practice', 'simulation'] as const) {
     await expect(signal).toHaveCSS('color', 'rgb(163, 63, 73)');
     await expect(signal.locator('i')).toHaveCSS('background-color', 'rgb(163, 63, 73)');
     if (mode === 'simulation') await expect(workspace.locator('.workspace-foot > b')).toHaveText('');
-    else await expect(workspace.locator('.workspace-foot > b')).toHaveText('물음표 위치를 먼저 확인하세요.');
+    else {
+      // 원래 기대값은 '물음표 위치를 먼저 확인하세요.'였다. 연습에서는 정답과 이유를 글자로 알려 주도록 바꿨다.
+      await expect(workspace.locator('.workspace-foot > b')).toHaveText(/^오답\. 정답은 (가위|바위|보), 내 (가위|바위|보)가 (가위|바위|보)를 이깁니다\.$/);
+      await expect(workspace.locator('.rps-actions button[data-answer="true"]')).toHaveCount(1);
+      await expect(workspace.locator('.rps-actions button[data-answer="true"]')).toContainText('정답');
+    }
+    if (mode === 'simulation') await expect(workspace.locator('.rps-actions button[data-answer="true"]')).toHaveCount(0);
     await page.keyboard.press('ArrowRight');
     await page.clock.runFor(999);
     await expect(workspace.locator('.workspace-progress > span')).toContainText('1 /');

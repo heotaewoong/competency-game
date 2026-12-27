@@ -58,9 +58,9 @@ import {
 } from '../lib/rotation-game';
 import { rotationGuideExamples, rotationGuideTips, type RotationGuideExample } from '../lib/rotation-guide';
 import { normalizeGlyphMnemonic, normalizeGlyphMnemonics } from '../lib/glyph-mnemonics';
-import { buildRpsTrials, type RpsChoice, type RpsFocus } from '../lib/rps-game';
+import { buildRpsTrials, summarizeRpsRounds, type RpsChoice, type RpsFocus, type RpsOutcome } from '../lib/rps-game';
 import { MOUSE_DECISION_OPTIONS, buildMouseTrials, mouseConfidenceAdvice, summarizeMouseDecisions, type MouseDecisionRecord, type MouseLoad } from '../lib/mouse-game';
-import { COUNT_WORD_PAIRS, buildCountTrials, type CountFocus } from '../lib/count-game';
+import { buildCountTrials, layoutCountTrial, type CountFocus, type CountToken } from '../lib/count-game';
 import {
   APPOINTMENT_FOODS,
   APPOINTMENT_KIND_ORDER,
@@ -371,17 +371,6 @@ function newSessionSeed() {
 function newSessionResultId(gameId: GameId) {
   const randomId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   return `${gameId}-${randomId}`;
-}
-
-function seededShuffle<T>(items: readonly T[], seed: number) {
-  const next = [...items];
-  let state = seed || 1;
-  const random = () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
-  for (let index = next.length - 1; index > 0; index -= 1) {
-    const swap = Math.floor(random() * (index + 1));
-    [next[index], next[swap]] = [next[swap], next[index]];
-  }
-  return next;
 }
 
 function resultFor(gameId: GameId, correct: number, total: number, rts: number[], errors: number, detail?: Record<string, number | string>, review?: SessionResult['review']): RawResult {
@@ -1351,7 +1340,7 @@ const focusedOptionSets: Partial<Record<GameId, { title: string; description: st
     title: '개수 차이', description: '큰 차이부터 익히거나 비슷한 개수만 집중 비교합니다.',
     options: [
       { value: 'progressive', label: '점진 상승', description: '명확한 차이 → 근소한 차이' },
-      { value: 'foundation', label: '기초', description: '큰 차이·낮은 밀도' },
+      { value: 'foundation', label: '기초', description: '큰 차이, 적은 개수' },
       { value: 'precision', label: '정밀', description: '2~4개 차이 집중' },
     ],
   },
@@ -1475,17 +1464,18 @@ function SimulationPreset({ gameId }: { gameId: GameId }) {
       <div><span><b>실전형 연습 고정 설정</b><small>세션 시작 후 변경할 수 없습니다</small></span><em>고정</em></div>
       <dl>
         <div><dt>{spec.quantityLabel}</dt><dd>{config.quantity} · {publicQuantityNote}</dd></div>
-        {gameId === 'rps' && <div><dt>라운드별 분량</dt><dd>1R 10 → 2R 10 → 3R 10 · 독립값</dd></div>}
+        {gameId === 'rps' && <><div><dt>라운드별 분량</dt><dd>1R 10 → 2R 10 → 3R 10 · 독립값</dd></div><div><dt>이 연습 길이</dt><dd>답하는 속도에 따라 약 1~3분</dd></div></>}
         {gameId === 'number' && <div><dt>라운드별 분량</dt><dd>1R 6 → 2R 6 · 독립값</dd></div>}
         {gameId === 'number' && <div><dt>틀렸을 때</dt><dd>한 번 틀리면 그 문제 종료 · 독립값</dd></div>}
         {gameId === 'potion' && <div><dt>조합별 확률</dt><dd>시작할 때마다 새로 섞임 · 독립값</dd></div>}
         <div><dt>{spec.paceLabel}</dt><dd>{formatPace(config.paceMs)}</dd></div>
         <div><dt>공개 진행 순서</dt><dd>{publicFlow}</dd></div>
         <div><dt>자료상 시간</dt><dd>{publicDuration}</dd></div>
-        {gameId === 'count' && <div><dt>훈련용 응답 제한</dt><dd>{formatPace(Math.max(2500, config.paceMs * 3))}</dd></div>}
+        {gameId === 'count' && <><div><dt>훈련용 응답 제한</dt><dd>{formatPace(Math.max(2500, config.paceMs * 3))}</dd></div><div><dt>이 연습 길이</dt><dd>답하는 속도에 따라 약 1분 30초~3분 30초</dd></div></>}
         {gameId === 'mouse' && <><div><dt>색별 판단</dt><dd>{config.quantity * 2}회 · 라운드마다 빨강·파랑 각 1회</dd></div><div><dt>훈련용 중간 제시</dt><dd>빈칸 {MOUSE_BLANK_MS / 1000}초 · 고양이 {MOUSE_CATS_MS / 1000}초 · 색 {MOUSE_HIGHLIGHT_MS / 1000}초</dd></div><div><dt>훈련용 응답 제한</dt><dd>색마다 {formatPace(Math.max(4000, config.paceMs * 4))}</dd></div></>}
-        <div><dt>도움 표시</dt><dd>{gameId === 'potion' ? '해설 숨김 · 학습에 필요한 제조 결과 표시' : gameId === 'count' || gameId === 'mouse' ? '해설 숨김 · 정오 신호 표시' : '숨김'}</dd></div>
+        <div><dt>도움 표시</dt><dd>{gameId === 'potion' ? '해설 숨김 · 학습에 필요한 제조 결과 표시' : gameId === 'rps' ? '해설 숨김, 정오 신호 표시' : gameId === 'count' || gameId === 'mouse' ? '해설 숨김 · 정오 신호 표시' : '숨김'}</dd></div>
       </dl>
+      {gameId === 'count' && <p>화면 낭독기를 쓰신다면 1초 안에 단어를 다 듣기 어렵습니다. 연습 모드에서 ‘시간 제한 없이 연습’을 켜고 풀어 주세요.</p>}
       {gameId === 'path' && <p>2023 개발사 영상은 경로가 맞더라도 목표보다 많은 울타리를 쓰면 감점된다고 설명합니다. 비공개 감점식은 흉내 내지 않고 경로 성공과 목표 울타리 일치를 별도 기록하며, 클릭 제한 대신 전체 조작 수와 더 누른 횟수를 남깁니다. 배치를 끝냈어도 제한시간 안에 경로 확인을 눌러야 인정됩니다.</p>}
       <p>공개된 라운드·판정·조작 순서를 유지합니다. 공개 튜토리얼 화면에서 확인한 분량은 이 버전의 연습 프로필에만 적용하며 현행 기업 초대의 총문항을 보장하지 않습니다. 그 밖의 공개되지 않은 수량·시간·채점식은 독립 훈련값이며 JOBDA 공식 모의검사나 동일 문항을 뜻하지 않습니다.</p>
     </section>
@@ -1955,6 +1945,12 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
     ] : []),
   ] : [];
   const mouseAdvice = result.gameId === 'mouse' ? mouseConfidenceAdvice(result.detail) : null;
+  // 라운드별 값이 없는 이전 기록은 이 칸을 아예 보여 주지 않는다.
+  const rpsDetail = result.gameId === 'rps' ? ['1R 내 패', '2R 상대 패', '3R 혼합'].flatMap((label, index) => {
+    const accuracy = result.detail?.[`rpsRound${index + 1}Accuracy`];
+    const medianRt = result.detail?.[`rpsRound${index + 1}MedianRt`];
+    return typeof accuracy === 'number' ? [[label, `${accuracy}%, ${typeof medianRt === 'number' ? `${medianRt}ms` : '응답 없음'}`]] : [];
+  }) : [];
   const hasReview = hasReviewData(result.review);
   const potionEvidenceTrials = typeof result.detail?.evidenceTrials === 'number' ? result.detail.evidenceTrials : 0;
   const potionEvidenceRate = typeof result.detail?.evidenceDecisionRate === 'string' ? Number.parseInt(result.detail.evidenceDecisionRate, 10) : 0;
@@ -2000,6 +1996,7 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
       {result.medianRt > 0 && <aside id="result-time-note" className="result-time-note" aria-label="시간 기록 안내"><p>시간값은 응답·풀이 기록의 중앙값이며 전체 진행시간이 아닙니다. 기기·화면·입력 방식에 영향을 받으니 비슷한 환경에서 비교하세요. 기기 지연은 따로 보정하지 않습니다.</p></aside>}
       {numberDetail.length === 0 && <aside id="result-consistency-note" className="result-time-note" aria-label="일관성 안내"><p>{consistency.note}</p></aside>}
       {rotationDetail.length > 0 && <aside className="rotation-result-detail" aria-label="도형 회전 상세 결과"><b>도형 회전 상세</b><dl>{rotationDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>조작 효율은 정답 문제의 최소 단계 수를 회전·반전·지움·초기화에 실제 사용한 조작 수로 나눈 연습 지표입니다.{typeof result.detail?.unfinishedCount === 'number' ? ' 정확도는 제출한 문제로만 계산하고, 단계가 끝날 때 풀고 있던 문제는 미완료로 따로 셉니다. 한 단계에서 하나도 제출하지 않았다면 열려 있던 문제를 오류로 셉니다.' : ''}</p></aside>}
+      {rpsDetail.length > 0 && <aside className="rotation-result-detail rps-result-detail" aria-label="가위바위보 라운드별 결과"><b>라운드별 정확도와 중앙 반응</b><dl>{rpsDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>일관성은 모든 라운드의 반응시간을 합쳐 계산합니다. 뒤 라운드에서 조금 느려지기만 해도 낮게 나올 수 있으니 라운드별 숫자를 같이 보세요.</p></aside>}
       {nbackDetail.length > 0 && <aside className="rotation-result-detail nback-result-detail" aria-label="도형 순서 상세 결과"><b>도형 순서 상세</b><dl>{nbackDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>{result.detail?.nbackTask === 'n2' ? '정확도는 응답 유형별 채점 문항을 기준으로 계산합니다.' : '2번째 전 정확도와 다름 판단 정확도는 이번에 푼 라운드를 모두 합친 값입니다. 2번째 전과 3번째 전이 둘 다 같은 문제는 정답이 둘이 되므로 내지 않습니다.'}</p></aside>}
       {potionDetail.length > 0 && <aside className="rotation-result-detail potion-result-detail" aria-label="마법약 판단 상세 결과"><b>판단 품질과 실제 결과를 분리했습니다</b><dl>{potionDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>근거 정렬률은 같은 조합에서 그때까지 더 많이 나온 색을 고른 비율입니다. 아무렇게나 찍으면 50% 안팎입니다. 결과가 확률로 정해지니 근거대로 잘 골라도 실제 색 적중률은 평균 60%를 넘기 어렵고, 빗나간 결과는 판단 오류가 아닙니다.</p></aside>}
       {numberDetail.length > 0 && <aside className="rotation-result-detail" aria-label="숫자 누르기 상세 결과"><b>라운드별로 나눠 봤습니다</b><dl>{numberDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>시간과 일관성은 맞힌 문제만으로 계산합니다. 1R은 한 번, 2R은 열 번 누르니 두 라운드 시간을 서로 비교하지는 마세요.</p></aside>}
@@ -2040,7 +2037,8 @@ function RpsGame({ onFinish, onClose, config }: GameProps & { config: PracticeCo
   const responseClock = useActiveElapsedClock();
   const resolvedRef = useRef(false);
   const reviewAttemptsRef = useRef<GenericReviewAttempt[]>([]);
-  const firstChoiceRef = useRef<HTMLButtonElement>(null);
+  const outcomesRef = useRef<RpsOutcome[]>([]);
+  const boardRef = useRef<HTMLDivElement>(null);
   const transitionRef = useRef<HTMLElement>(null);
   const schedule = useManagedTimeout();
   const item = trials[round];
@@ -2055,6 +2053,11 @@ function RpsGame({ onFinish, onClose, config }: GameProps & { config: PracticeCo
     const nextErrors = errors + (ok ? 0 : 1);
     const nextRts = choice === null ? rts : [...rts, rt];
     const errorCodes = ok ? [] : choice === null ? ['timeout'] : choice === item.shown ? ['rps-tie'] : ['rps-loss'];
+    // 이기는 쪽은 항상 나다. 물음표가 상대면 정답은 내 패에 지는 패다.
+    const winner = rpsChoiceLabels[item.unknown === 'player' ? item.answer : item.shown];
+    const loser = rpsChoiceLabels[item.unknown === 'player' ? item.shown : item.answer];
+    const correction = `정답은 ${rpsChoiceLabels[item.answer]}, 내 ${winner}가 ${loser}를 이깁니다.`;
+    outcomesRef.current.push({ correct: ok, rtMs: choice === null ? null : rt });
     reviewAttemptsRef.current.push(genericReviewAttempt({
       index: round,
       status: ok ? 'correct' : 'error',
@@ -2063,13 +2066,13 @@ function RpsGame({ onFinish, onClose, config }: GameProps & { config: PracticeCo
       prompt: `${item.unknown === 'player' ? '내 패' : '상대 패'}가 물음표, 보이는 패는 ${rpsChoiceLabels[item.shown]}`,
       expected: rpsChoiceLabels[item.answer],
       selected: choice === null ? '응답 없음' : rpsChoiceLabels[choice],
-      explanation: ok ? '내가 이기는 관계를 완성했습니다.' : choice === null ? '제한시간 안에 응답하지 못했습니다.' : choice === item.shown ? '보이는 패와 같은 패를 골라 비기는 관계가 됐습니다.' : '선택한 패에서는 내가 지는 관계가 됐습니다.',
+      explanation: ok ? '내가 이기는 관계를 완성했습니다.' : choice === null ? '제한시간 안에 응답하지 못했습니다.' : choice === item.shown ? '보이는 패와 같은 패를 골라 비기는 관계가 됐습니다.' : '선택한 패에서는 내가 지는 관계가 됐습니다. 물음표가 누구 패인지 거꾸로 봤는지 확인해 보세요.',
       rtMs: rt,
     }));
     setCorrect(nextCorrect); setErrors(nextErrors); setRts(nextRts);
-    setFeedback(choice === null ? '시간 초과' : ok ? '정답' : '물음표 위치를 먼저 확인하세요.');
+    setFeedback(ok ? '정답' : `${choice === null ? '시간 초과' : '오답'}. ${correction}`);
     schedule(() => {
-      if (round === trials.length - 1) onFinish(resultFor('rps', nextCorrect, trials.length, nextRts, nextErrors, undefined, compactReviewPayload('rps', reviewAttemptsRef.current)));
+      if (round === trials.length - 1) onFinish(resultFor('rps', nextCorrect, trials.length, nextRts, nextErrors, summarizeRpsRounds(trials, outcomesRef.current), compactReviewPayload('rps', reviewAttemptsRef.current)));
       else {
         schedule(() => {
           const nextRound = round + 1;
@@ -2105,9 +2108,11 @@ function RpsGame({ onFinish, onClose, config }: GameProps & { config: PracticeCo
     setTransitionCountdown((value) => value === null ? null : Math.max(1, value - 1));
   }, 1000, phaseTransition && transitionCountdown !== null && transitionCountdown > 1, `rps-phase-countdown-${round}-${transitionCountdown ?? 'done'}`);
 
+  // 답 버튼에 초점을 두면 그 답이 힌트처럼 보이고 Enter나 Space로 잘못 제출된다.
+  // 문제판에 두면 방향키는 그대로 되고 Tab 한 번으로 첫 버튼에 간다.
   useEffect(() => {
     if (locked || isPaused || phaseTransition) return;
-    const frame = window.requestAnimationFrame(() => firstChoiceRef.current?.focus({ preventScroll: true }));
+    const frame = window.requestAnimationFrame(() => boardRef.current?.focus({ preventScroll: true }));
     return () => window.cancelAnimationFrame(frame);
   }, [isPaused, locked, phaseTransition, round]);
 
@@ -2134,7 +2139,11 @@ function RpsGame({ onFinish, onClose, config }: GameProps & { config: PracticeCo
   const phaseStart = trials.findIndex((trial) => trial.phase === item.phase);
   const phaseTotal = trials.filter((trial) => trial.phase === item.phase).length;
   const phasePosition = round - phaseStart + 1;
-  const statusMessage = `${item.phase}. ${item.unknown === 'player' ? '내 패' : '상대 패'}가 물음표이고, 보이는 패는 ${shown.label}입니다. 내가 이기는 관계를 선택하세요.`;
+  const revealAnswer = mode === 'practice' && locked && feedback !== '' && feedback !== '정답';
+  const phaseNotice = mode === 'practice' && round > 0 && phasePosition === 1
+    ? phaseNumber === 2 ? '이번 문제부터 상대 패가 물음표' : '이번 문제부터 물음표 위치가 섞임'
+    : '';
+  const statusMessage = `${item.unknown === 'player' ? `내 패 물음표, 상대 ${shown.label}` : `상대 패 물음표, 나 ${shown.label}`}. ${phaseNotice ? `${phaseNotice}. ` : ''}${item.phase}. 내가 이기는 관계를 선택하세요.`;
   return (
     <GameFrame gameId="rps" current={mode === 'simulation' ? phaseTransition ? 0 : phasePosition : round + 1} total={mode === 'simulation' ? phaseTotal : trials.length} progressLabel={mode === 'simulation' ? `${phaseNumber}라운드 · ${item.phase}` : undefined} zeroLabel="전환 준비" helper="← 가위 · ↓ 바위 · → 보" feedback={feedback} statusMessage={phaseTransition ? `${phaseNumber}라운드 ${item.phase} 전환 준비.` : statusMessage} onClose={onClose}>
       {phaseTransition ? (
@@ -2145,14 +2154,14 @@ function RpsGame({ onFinish, onClose, config }: GameProps & { config: PracticeCo
           <div className="rps-transition-countdown" role="timer" aria-label={`${transitionCountdown ?? 0}초 뒤 ${phaseNumber}라운드 시작`}><b>{transitionCountdown}</b><small>초 뒤 자동 시작</small></div>
         </section>
       ) : <>
-        <div className="round-label"><span>라운드 {phaseNumber} / 3</span><b>{item.phase}</b></div>
+        <div className="round-label"><span>라운드 {phaseNumber} / 3</span><b>{phaseNotice || item.phase}</b></div>
         {guidedPacing ? <p className="guided-pacing-note" role="status">시간 제한 없이 연습 중 · 준비되면 답을 선택하세요</p> : <DeadlineBar key={round} duration={config.paceMs} label="문제 제한시간" active={!locked} />}
-        <div className="rps-board">
+        <div ref={boardRef} className="rps-board" role="group" tabIndex={-1} aria-label="가위바위보 문제">
           <article><span>나</span>{item.unknown === 'player' ? <b className="rps-question">?</b> : <Image src={shown.image} alt={shown.label} width={126} height={126} />}</article>
           <div><b>VS</b><span>내가 이기는 관계</span></div>
           <article><span>상대</span>{item.unknown === 'opponent' ? <b className="rps-question">?</b> : <Image src={shown.image} alt={shown.label} width={126} height={126} />}</article>
         </div>
-        <div className="rps-actions">{rpsChoices.map((choice, index) => <button ref={index === 0 ? firstChoiceRef : undefined} key={choice.id} disabled={locked} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={(event) => { if (event.detail > 1) return; choose(choice.id); }}><Image src={choice.image} alt="" width={42} height={42} /><span>{choice.key}</span><b>{choice.label}</b></button>)}</div>
+        <div className="rps-actions">{rpsChoices.map((choice) => { const isAnswer = revealAnswer && choice.id === item.answer; return <button key={choice.id} disabled={locked} data-answer={isAnswer || undefined} style={isAnswer ? { outline: '3px solid #197067', outlineOffset: -3, opacity: 1 } : undefined} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={(event) => { if (event.detail > 1) return; choose(choice.id); }}><Image src={choice.image} alt="" width={42} height={42} /><span>{choice.key}</span><b>{choice.label}{isAnswer ? ' ✓ 정답' : ''}</b></button>; })}</div>
       </>}
     </GameFrame>
   );
@@ -3966,8 +3975,10 @@ function NumberGame({ onFinish, onClose, config }: GameProps & { config: Practic
 }
 
 const COUNT_BLANK_MS = 350;
-function CountCloud({ word, count, offset }: { word: string; count: number; offset: number }) {
-  return <div className="word-cloud">{Array.from({ length: count }, (_, index) => <span key={index} style={{ left: `clamp(1em, ${6 + ((index * 37 + offset * 11) % 82)}%, calc(100% - 1em))`, top: `clamp(.75em, ${7 + ((index * 29 + offset * 17) % 82)}%, calc(100% - .75em))`, fontSize: `${11 + ((index * 7 + offset) % 5) * 3}px`, fontWeight: 500 + ((index + offset) % 3) * 150 }}>{word}</span>)}</div>;
+// 화면 크기를 아직 못 쟀을 때만 쓰는 단어판 한쪽 크기.
+const COUNT_CLOUD_FALLBACK = { width: 300, height: 300 };
+function CountCloud({ word, tokens, hidden }: { word: string; tokens: CountToken[]; hidden: boolean }) {
+  return <div className="word-cloud" style={hidden ? { visibility: 'hidden' } : undefined}>{tokens.map((token, index) => <span key={index} style={{ left: `clamp(1em, ${token.x.toFixed(2)}%, calc(100% - 1em))`, top: `clamp(.75em, ${token.y.toFixed(2)}%, calc(100% - .75em))`, fontSize: `${token.fontSize.toFixed(1)}px`, fontWeight: token.fontWeight }}>{word}</span>)}</div>;
 }
 
 function CountGame({ onFinish, onClose, config }: GameProps & { config: PracticeConfig }) {
@@ -3989,7 +4000,17 @@ function CountGame({ onFinish, onClose, config }: GameProps & { config: Practice
   const reviewAttemptsRef = useRef<GenericReviewAttempt[]>([]);
   const countStageRef = useRef<HTMLDivElement>(null);
   const schedule = useManagedTimeout();
-  const spec = specs[round]; const pair = seededShuffle(COUNT_WORD_PAIRS, seed + round)[0];
+  const [cloudSize, setCloudSize] = useState(COUNT_CLOUD_FALLBACK);
+  const spec = specs[round]; const pair = [spec.leftStyle.word, spec.rightStyle.word];
+  const layout = useMemo(() => layoutCountTrial(spec, cloudSize.width, cloudSize.height), [cloudSize, spec]);
+  // 단어가 보이기 전에 단어판 크기를 재서 겹치지 않는 자리와 글자 크기를 정한다.
+  useLayoutEffect(() => {
+    if (phase !== 'show') return;
+    const cloud = countStageRef.current?.querySelector<HTMLElement>('.word-cloud');
+    if (!cloud || cloud.clientWidth === 0 || cloud.clientHeight === 0) return;
+    const next = { width: cloud.clientWidth, height: cloud.clientHeight };
+    setCloudSize((current) => current.width === next.width && current.height === next.height ? current : next);
+  }, [phase, round]);
   const answerLimit = Math.max(2500, config.paceMs * 3);
 
   function beginCountAnswer() {
@@ -4041,7 +4062,7 @@ function CountGame({ onFinish, onClose, config }: GameProps & { config: Practice
       prompt: `왼쪽 ${pair[0]} · 오른쪽 ${pair[1]}`,
       expected: `${target === 'left' ? '왼쪽' : '오른쪽'} (${Math.max(spec.left, spec.right)}개)`,
       selected: side === null ? '응답 없음' : side === 'left' ? '왼쪽' : '오른쪽',
-      explanation: ok ? `실제 개수 ${spec.left} 대 ${spec.right}를 정확히 비교했습니다.` : side === null ? '응답 제한시간 안에 선택하지 못했습니다.' : `실제 개수는 왼쪽 ${spec.left}개, 오른쪽 ${spec.right}개였습니다.`,
+      explanation: ok ? `왼쪽 ${spec.left}개, 오른쪽 ${spec.right}개를 정확히 비교했습니다.` : side === null ? '응답 제한시간 안에 선택하지 못했습니다.' : `실제 개수는 왼쪽 ${spec.left}개, 오른쪽 ${spec.right}개였습니다.${spec.sizeMisleads ? ' 적은 쪽 글자가 더 크게 나온 문항입니다.' : spec.densityMisleads ? ' 적은 쪽이 더 빽빽하게 모인 문항입니다.' : ''}`,
       rtMs: rt,
       facts: { 왼쪽개수: spec.left, 오른쪽개수: spec.right, 차이: Math.abs(spec.left - spec.right) },
     }));
@@ -4063,7 +4084,7 @@ function CountGame({ onFinish, onClose, config }: GameProps & { config: Practice
   const rightTokens = Array.from({ length: spec.right }, () => pair[1]).join(' ');
   const accessiblePhaseMessage = phase === 'show' ? `왼쪽 자극: ${leftTokens}. 오른쪽 자극: ${rightTokens}.` : phaseMessage;
   return <GameFrame gameId="count" current={round + 1} total={specs.length} helper={phaseMessage} feedback={feedback} statusMessage={accessiblePhaseMessage} bodyFocusable onClose={onClose}>
-    <div className="count-stage-shell" ref={countStageRef}><div className="stage-sequence" aria-label={`현재 ${phaseMessage}`}><span className={phase === 'blank' ? 'active' : 'done'}>준비</span><span className={phase === 'show' ? 'active' : phase === 'answer' ? 'done' : ''}>제시</span><span className={phase === 'answer' ? 'active' : ''}>응답</span></div>{phase === 'blank' ? <div className="count-fixation" aria-label="다음 문제 준비">＋</div> : <div className={`count-wrap phase-${phase}`}>{guidedPacing && (phase === 'show' || phase === 'answer') ? <p className="guided-pacing-note" role="status">음성 안내 직접 진행 중 · {phase === 'show' ? '제시' : '응답'} 제한시간 없음</p> : (phase === 'show' || phase === 'answer') && <DeadlineBar key={`${round}-${phase}`} duration={phase === 'show' ? config.paceMs : answerLimit} label={phase === 'show' ? '단어 제시시간' : '응답 제한시간'} active={!locked} />}<div className="count-board"><button disabled={phase !== 'answer' || locked} aria-label={phase === 'show' ? `왼쪽 자극: ${leftTokens}` : '왼쪽 선택'} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={() => choose('left')}>{phase === 'show' ? <CountCloud word={pair[0]} count={spec.left} offset={round} /> : <div className="count-hidden">?</div>}<span>{phase === 'answer' ? '← 왼쪽' : ' '}</span></button><i /><button disabled={phase !== 'answer' || locked} aria-label={phase === 'show' ? `오른쪽 자극: ${rightTokens}` : '오른쪽 선택'} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={() => choose('right')}>{phase === 'show' ? <CountCloud word={pair[1]} count={spec.right} offset={round + 3} /> : <div className="count-hidden">?</div>}<span>{phase === 'answer' ? '오른쪽 →' : ' '}</span></button></div>{phase === 'show' && guidedPacing && <button type="button" className="single-action accessible-next-action" onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={beginCountAnswer}>내용을 들었어요 · 응답으로 이동 <i>→</i></button>}</div>}</div>
+    <div className="count-stage-shell" ref={countStageRef}><div className="stage-sequence" aria-label={`현재 ${phaseMessage}`}><span className={phase === 'blank' ? 'active' : 'done'}>준비</span><span className={phase === 'show' ? 'active' : phase === 'answer' ? 'done' : ''}>제시</span><span className={phase === 'answer' ? 'active' : ''}>응답</span></div>{phase === 'blank' ? <div className="count-fixation" aria-label="다음 문제 준비">＋</div> : <div className={`count-wrap phase-${phase}`}>{guidedPacing && (phase === 'show' || phase === 'answer') ? <p className="guided-pacing-note" role="status">시간 제한 없이 연습 중, {phase === 'show' ? '제시' : '응답'} 제한시간 없음</p> : (phase === 'show' || phase === 'answer') && <DeadlineBar key={`${round}-${phase}`} duration={phase === 'show' ? config.paceMs : answerLimit} label={phase === 'show' ? '단어 제시시간' : '응답 제한시간'} active={!locked} />}<div className="count-board"><button disabled={phase !== 'answer' || locked} aria-label={phase === 'show' ? `왼쪽 자극: ${leftTokens}` : '왼쪽 선택'} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={() => choose('left')}>{phase === 'show' ? <CountCloud word={pair[0]} tokens={layout.left} hidden={isPaused} /> : <div className="count-hidden">?</div>}<span>{phase === 'answer' ? '← 왼쪽' : ' '}</span></button><i /><button disabled={phase !== 'answer' || locked} aria-label={phase === 'show' ? `오른쪽 자극: ${rightTokens}` : '오른쪽 선택'} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={() => choose('right')}>{phase === 'show' ? <CountCloud word={pair[1]} tokens={layout.right} hidden={isPaused} /> : <div className="count-hidden">?</div>}<span>{phase === 'answer' ? '오른쪽 →' : ' '}</span></button></div>{phase === 'show' && guidedPacing && <button type="button" className="single-action accessible-next-action" onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={beginCountAnswer}>내용을 들었어요 · 응답으로 이동 <i>→</i></button>}</div>}</div>
   </GameFrame>;
 }
 
