@@ -8,9 +8,10 @@
 
 - 현행 서비스 소개: <https://www.jobda.im/acca/introduce>
 - 현행 응시 안내: <https://www.jobda.im/acca/test>
-- 2026 JOBDA Upgrade Report v8.4.0: <https://contents.h.place/hubfs/Readme%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C%20%ED%8C%8C%EC%9D%BC/%EC%97%85%EB%8D%B0%EC%9D%B4%ED%8A%B8%20%EB%A6%AC%ED%8F%AC%ED%8A%B8/%5B%EC%97%AD%EA%B2%80%5D%20Upgrade%20Report_v8.4.0%201.pdf>
+- 2026 JOBDA Upgrade Report v8.4.0 (가위바위보 4라운드 표기는 글이 아니라 화면 그림에서 읽은 값): <https://contents.h.place/hubfs/Readme%20%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C%20%ED%8C%8C%EC%9D%BC/%EC%97%85%EB%8D%B0%EC%9D%B4%ED%8A%B8%20%EB%A6%AC%ED%8F%AC%ED%8A%B8/%5B%EC%97%AD%EA%B2%80%5D%20Upgrade%20Report_v8.4.0%201.pdf>
 - 2024 JAINWON 공개 기업자료: <https://recruit.jobda.im/hubfs/TREND%20REPORT_HR%20%EA%B3%A0%EB%AF%BC%EC%9E%88%EC%8A%B5%EB%8B%88%EB%8B%A4_2%ED%8E%B8.pdf>
 - 2023 JOBDA `#개발사 오피셜` 해설: <https://www.jobda.im/info/335> ~ <https://www.jobda.im/info/343>
+- 2023.11.16 JOBDA 공식 글 「전략게임, 무엇을 측정하고」, 9개 게임 규칙과 측정 능력 설명: <https://www.jobda.im/info/406>
 - 2023 약속 정하기 공식 영상: <https://www.youtube.com/watch?v=FTo_F_Yz4g4>
 - `구 역량검사 연습`: <https://www.jobda.im/acc/tutorial>
 - 구 연습의 약속 정하기 안내 영상 자산: <https://jobda.acca.ai/static/video/tutorial/PM.mp4>
@@ -45,7 +46,7 @@
 | 마법약 | 4재료의 1·2·3개 조합·확률 피드백 | 가능한 14개 조합 전체 열거·확률맵·문항 수·근거 정렬 지표 |
 | 도형 순서 | 2-back → 2·3-back, 5개 묶음 중 1개 | 근거 없는 라운드별 재추첨 대신 세션 내 동일 묶음 유지 |
 | 숫자 누르기 | 점등 → 건너뛰기·두 번 누르기 | 문항 수·제한시간 |
-| 개수 비교 | 긍정·부정 의미와 글자 크기를 방해자극으로 사용, 1초 제시·3초 생각 | 공식 문항을 복제하지 않은 독자 제작 단어쌍 |
+| 개수 비교 | 긍정·부정 의미와 글자 크기를 방해자극으로 사용, 1초 제시·3초 생각 | 공식 문항을 복제하지 않은 독자 제작 단어쌍. 적은 쪽 글자가 더 크거나 더 빽빽한 문항을 절반씩 섞는 비율은 앱의 훈련값이며 공식 비율은 공개되지 않음 |
 | 고양이 술래잡기 | 공식 측정영역 `작업기억`, 6×6 위치·빨강 후 파랑·판단+확신도 | 메타인지는 공식 측정영역이 아닌 앱의 보조 분석으로 분리. 공식 확신도 보정식 대신 위치 정확도·고확신 오답 표시 |
 
 ## 화면 흐름 결정

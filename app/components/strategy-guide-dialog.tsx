@@ -169,7 +169,7 @@ export function StrategyGuideDialog({ initialGameId = 'rotation', onClose, onSta
               <ol>{guide.drills.map((item) => <li key={item.title}><b>{item.title}</b><p>{item.body}</p></li>)}</ol>
             </section>
 
-            <aside className="strategy-guide-scope" role="note"><b>가이드 범위</b><p>공개된 게임 구조를 바탕으로 만든 독립형 학습 자료입니다. 예시 문항·표현·훈련 순서는 이 앱이 자체 제작했으며 실제 비공개 문항이나 채점 기준을 복제하지 않습니다.</p></aside>
+            <aside className="strategy-guide-scope" role="note"><b>가이드 범위</b><p>공개된 게임 구조를 바탕으로 만든 독립형 학습 자료입니다. 예시 문항·표현·훈련 순서는 이 앱이 자체 제작했으며 실제 비공개 문항이나 채점 기준을 복제하지 않습니다. 9개 게임의 규칙과 무엇을 보는지는 <a href="https://www.jobda.im/info/406" target="_blank" rel="noreferrer">JOBDA 공식 글(2023.11) ↗</a>에 정리돼 있습니다.</p></aside>
           </div>
         </div>
 
