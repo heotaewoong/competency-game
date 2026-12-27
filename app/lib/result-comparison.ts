@@ -52,13 +52,21 @@ function hasUsableDetail(detail: Record<string, string | number>, key: Compariso
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+/** 설정이 같아도 최고 기록 비교에서 빼는 이유. 수동 멈춤은 실전형에서만 기록된다. */
+export function getComparisonExclusion(result: SessionResult): 'visibility' | 'manual-pause' | null {
+  const { visibilityPauses, manualPauses } = result.detail ?? {};
+  if (typeof visibilityPauses === 'number' && visibilityPauses > 0) return 'visibility';
+  if (typeof manualPauses === 'number' && manualPauses > 0) return 'manual-pause';
+  return null;
+}
+
 /** Returns null when a legacy record lacks enough metadata for a fair claim
  * that another session used the same settings. */
 export function getResultComparisonKey(result: SessionResult) {
   const mode = getResultMode(result);
   if (mode === 'unknown') return null;
   const detail = result.detail ?? {};
-  if (typeof detail.visibilityPauses === 'number' && detail.visibilityPauses > 0) return null;
+  if (getComparisonExclusion(result)) return null;
   const requiredKeys = mode === 'practice'
     ? (['quantity', 'paceMs', ...practiceSpecificKeys[result.gameId]] as const)
     : (['quantity', 'paceMs', 'simulationPresetVersion', ...(simulationSpecificKeys[result.gameId] ?? [])] as const);
@@ -68,4 +76,33 @@ export function getResultComparisonKey(result: SessionResult) {
     mode,
     ...comparisonDetailKeys.map((key) => detail[key] ?? null),
   ]);
+}
+
+export type ModeBest = {
+  best: number;
+  /** 비교할 수 있는 판 수. */
+  count: number;
+  /** 최고 점수가 이 모드의 가장 최근 설정이 아닌 다른 설정에서 나왔다. */
+  fromOtherSettings: boolean;
+};
+
+/**
+ * 마지막 한 판의 모드나 설정과 상관없이 그 모드의 최고 점수를 찾는다. 점수 정의가 다른 기록은 섞지 않고,
+ * 설정이 바뀐 뒤의 최고 점수는 다른 설정에서 나왔다고 표시할 수 있게 알려 준다.
+ */
+export function summarizeModeBest(sessions: readonly SessionResult[], mode: 'practice' | 'simulation'): ModeBest | null {
+  const comparable = sessions.flatMap((result) => {
+    if (getResultMode(result) !== mode || (result.gameId === 'potion' && result.detail?.evidenceTrials === 0)) return [];
+    const key = getResultComparisonKey(result);
+    return key ? [{ result, key }] : [];
+  }).sort((left, right) => Date.parse(right.result.completedAt) - Date.parse(left.result.completedAt));
+  const latest = comparable[0];
+  if (!latest) return null;
+  const sameScoring = comparable.filter(({ result }) => result.detail?.scoringVersion === latest.result.detail?.scoringVersion);
+  const best = Math.max(...sameScoring.map(({ result }) => result.accuracy));
+  return {
+    best,
+    count: sameScoring.length,
+    fromOtherSettings: !sameScoring.some(({ result, key }) => key === latest.key && result.accuracy === best),
+  };
 }

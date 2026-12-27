@@ -306,8 +306,9 @@ test('앱 상태에 review undefined 필드가 남아도 백업에서는 없는 
   assert.equal(Object.hasOwn(parsed.results[0], 'review'), false);
 });
 
-test('저장 상한을 넘는 101개 백업은 조용히 자르지 않고 전체를 거절한다', () => {
-  const results = Array.from({ length: 101 }, (_, index) => session({ id: `session-${index}` }));
+// 저장 상한이 100개에서 600개로 늘어 경계값만 옮겼다. 상한을 넘으면 전체를 거절하는 기대는 그대로다.
+test('저장 상한을 넘는 601개 백업은 조용히 자르지 않고 전체를 거절한다', () => {
+  const results = Array.from({ length: 601 }, (_, index) => session({ id: `session-${index}` }));
   const parsed = parsePracticeResultsBackup(rawBackup(results));
 
   assert.equal(parsed.ok, false);
@@ -393,4 +394,37 @@ test('잘못된 백업 생성 시각은 JSON을 만들지 않고 명시적으로
     () => createPracticeResultsBackup([session()], new Date(Number.NaN)),
     { name: 'RangeError', message: '백업 생성 시각이 올바른 날짜가 아닙니다.' },
   );
+});
+
+test('유형별 전체 수와 수동 멈춤 횟수는 백업과 복원에서 그대로 남는다', () => {
+  const review = reviewPayload([rotationAttempt()], 'rotation', {
+    summary: {
+      attemptedCount: 52, correctCount: 40, neutralCount: 0, reviewPointCount: 12, errorCounts: { 'rotation-angle': 12 },
+      omittedDetailCount: 51, coverage: 'sampled', transformCounts: { 'turn-left-45': [30, 25], 'turn-180': [22, 15] },
+    },
+  });
+  const original = session({ gameId: 'rotation', detail: { sessionMode: '실전형 연습', manualPauses: 2, comparisonStatus: '일시 정지로 참고용' }, review: review as SessionResult['review'] });
+  const restored = expectSuccess(parsePracticeResultsBackup(createPracticeResultsBackup([original], new Date(exportedAt)))).results[0];
+  assert.deepEqual(restored.review?.summary.transformCounts, { 'turn-left-45': [30, 25], 'turn-180': [22, 15] });
+  assert.equal(restored.detail?.manualPauses, 2);
+  const again = expectSuccess(parsePracticeResultsBackup(createPracticeResultsBackup([restored], new Date(exportedAt)))).results[0];
+  assert.deepEqual(again, restored);
+});
+
+test('유형별 전체 수의 형식이 틀리면 전체를 거절한다', () => {
+  const base = reviewPayload([rotationAttempt()], 'rotation').summary as Record<string, unknown>;
+  for (const transformCounts of [{}, { unknown: [1, 1] }, { 'turn-left-45': [1, 2] }, { 'turn-left-45': [1] }, { 'turn-left-45': ['1', 0] }, []]) {
+    expectReviewRejected(reviewPayload([rotationAttempt()], 'rotation', { summary: { ...base, transformCounts } }), 'rotation');
+  }
+});
+
+test('큰 복습 100판이 담긴 백업도 앱이 정한 5MB 안에서 다시 가져온다', () => {
+  const events = Array.from({ length: MAX_ROTATION_EVENTS }, (_, index) => ({ index, action: 'left', elapsedMs: index * 100, chargedClicks: index, remainingOptimal: 1, inefficient: true }));
+  const attempts = Array.from({ length: 8 }, (_, index) => rotationAttempt({ id: `rotation-${index}`, index, events }));
+  const results = Array.from({ length: 100 }, (_, index) => session({ id: `session-${index}`, gameId: 'rotation', review: reviewPayload(attempts, 'rotation') as unknown as SessionResult['review'] }));
+  assert.ok(new TextEncoder().encode(JSON.stringify(results[0].review)).byteLength > 20_000);
+  const raw = createPracticeResultsBackup(results, new Date(exportedAt));
+  assert.ok(raw.length < JSON.stringify(results).length * 1.1, '들여쓰기로 파일이 커지지 않는다');
+  const parsed = expectSuccess(parsePracticeResultsBackup(raw));
+  assert.equal(parsed.results.length, 100);
 });

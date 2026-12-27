@@ -87,6 +87,7 @@ import {
 import { lockDocumentScroll } from '../lib/scroll-lock';
 import { readStoredBooleanField, upsertPracticeConfig, upsertStoredObjectField } from '../lib/practice-config-storage';
 import { SIMULATION_PRESET_VERSION } from '../lib/result-comparison';
+import { resultCoaching, resultConsistency } from '../lib/result-display';
 import {
   activeElapsedTime,
   createActiveElapsed,
@@ -126,17 +127,6 @@ function resetWorkspaceScroll(element: HTMLElement | null) {
 const officialInfo: Record<GameId, string> = {
   rps: '335', rotation: '336', appointment: '337', path: '338', potion: '339',
   number: '340', nback: '341', mouse: '342', count: '343',
-};
-const reviewAdvice: Record<GameId, string> = {
-  rps: '물음표가 나인지 상대인지 먼저 고정한 뒤, 이기는 관계를 한 번만 변환하세요.',
-  rotation: '비대칭 특징 두 곳을 고정해 45° 눈금과 거울상 여부를 확인하고, 과정 재생으로 처음 틀어진 단계를 찾으세요.',
-  appointment: '요일·장소·메뉴는 교집합만 남기고, 버스는 본 번호를 누적해 제외하세요.',
-  path: '교차×1+평행×2로 B를 계산해 T와 비교하고, 복합판에서는 평행 경로부터 고정하세요.',
-  potion: '직전 결과 하나보다 같은 조합의 누적 비율을 기준으로 판단하세요.',
-  nback: '도형의 한 글자 이름을 소리 없이 갱신하며 2칸·3칸 큐를 분리하세요.',
-  number: '현재 숫자를 누르기 전에 다음 숫자 위치를 먼저 찾고 예외 규칙을 끝까지 유지하세요.',
-  count: '글자 크기와 뜻을 읽지 말고 좌우의 밀도와 빈 공간 비율만 비교하세요.',
-  mouse: '생쥐 위치와 고양이 위치를 같은 6×6 좌표로 겹쳐 보고, 판단과 확신을 분리하세요.',
 };
 const GLYPH_NAME_STORAGE_KEY = 'nineflow-glyph-mnemonics-v1';
 const PRACTICE_CONFIG_STORAGE_KEY = 'nineflow-practice-config-v1';
@@ -566,7 +556,7 @@ function GameSwitcher({ currentGameId, sessionWasStopped, onSelect, onClose }: {
 
 type PendingSessionAction = 'close' | 'switch' | 'feedback';
 
-function SessionActionConfirmation({ action, onCancel, onConfirm }: { action: PendingSessionAction; onCancel: () => void; onConfirm: () => void }) {
+function SessionActionConfirmation({ action, pauseNote, onCancel, onConfirm }: { action: PendingSessionAction; pauseNote?: string; onCancel: () => void; onConfirm: () => void }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const onCancelRef = useRef(onCancel);
@@ -604,7 +594,7 @@ function SessionActionConfirmation({ action, onCancel, onConfirm }: { action: Pe
       <section ref={dialogRef} className="session-confirm" role="alertdialog" aria-modal="true" aria-labelledby="session-confirm-title" aria-describedby="session-confirm-description" onKeyDown={(event) => { if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault(); }}>
         <span aria-hidden="true">!</span>
         <h2 id="session-confirm-title">{copy.title}</h2>
-        <p id="session-confirm-description">{copy.body}</p>
+        <p id="session-confirm-description">{copy.body}{pauseNote ? ` ${pauseNote}` : ''}</p>
         <div><button ref={cancelRef} type="button" onClick={onCancel}>계속 연습</button><button type="button" className="confirm-danger" onClick={onConfirm}>{copy.confirm}</button></div>
       </section>
     </div>
@@ -663,6 +653,7 @@ export function GameStage({ gameId, onClose, onSwitch, onSave, onComplete, onRea
   const [guidedPacing, setGuidedPacing] = useState(false);
   const [visibilityPaused, setVisibilityPaused] = useState(false);
   const [visibilityPauseCount, setVisibilityPauseCount] = useState(0);
+  const [manualPauseCount, setManualPauseCount] = useState(0);
   const [ruleCheckComplete, setRuleCheckComplete] = useState(false);
   const [glyphMnemonics, setGlyphMnemonics] = useState<string[]>([...glyphDefaultMnemonics]);
   const [showGlyphNames, setShowGlyphNames] = useState(true);
@@ -686,6 +677,8 @@ export function GameStage({ gameId, onClose, onSwitch, onSave, onComplete, onRea
   const game = getGame(gameId);
   const overlayOpen = switcherOpen || feedbackOpen || strategyGuideOpen || reviewOpen || readinessOpen || pendingAction !== null || visibilityPaused || assetLoadStatus !== null;
   const sessionPaused = overlayOpen;
+  // 카운트다운 중에는 아직 문제를 보지 않았으므로 멈춤으로 세지 않는다.
+  const pauseIsRecorded = phase === 'play' && prepCountdown === null && sessionMode === 'simulation';
 
   useEffect(() => () => { startRequestRef.current += 1; }, []);
 
@@ -750,6 +743,7 @@ export function GameStage({ gameId, onClose, onSwitch, onSave, onComplete, onRea
     visibilityPausedRef.current = false;
     setVisibilityPaused(false);
     setVisibilityPauseCount(0);
+    setManualPauseCount(0);
     setPrepCountdown(null);
     setPhase('intro');
     setResult(null);
@@ -1098,9 +1092,10 @@ export function GameStage({ gameId, onClose, onSwitch, onSave, onComplete, onRea
         }
       : {};
     const visibilityDetail: Record<string, string | number> = visibilityPauseCount > 0
-      ? { visibilityPauses: visibilityPauseCount, comparisonStatus: '탭 이탈로 참고용' }
-      : { visibilityPauses: 0 };
-    const completed: SessionResult = { ...raw, detail: { ...raw.detail, ...practiceDetail, ...rotationDetail, ...appointmentDetail, ...guidedPacingDetail, ...focusDetail, ...nbackDetail, ...nbackAssistanceDetail, ...visibilityDetail, accessibilityProfile: currentAccessibilityProfile(), ruleCheckStatus: ruleCheckComplete ? '완료' : '미완료', sessionMode: sessionMode === 'practice' ? '연습 모드' : '실전형 연습' }, id: newSessionResultId(gameId), completedAt: new Date().toISOString() };
+      ? { visibilityPauses: visibilityPauseCount, comparisonStatus: manualPauseCount > 0 ? '탭 이탈·일시 정지로 참고용' : '탭 이탈로 참고용' }
+      : { visibilityPauses: 0, ...(manualPauseCount > 0 ? { comparisonStatus: '일시 정지로 참고용' } : {}) };
+    const manualPauseDetail: Record<string, string | number> = sessionMode === 'simulation' ? { manualPauses: manualPauseCount } : {};
+    const completed: SessionResult = { ...raw, detail: { ...raw.detail, ...practiceDetail, ...rotationDetail, ...appointmentDetail, ...guidedPacingDetail, ...focusDetail, ...nbackDetail, ...nbackAssistanceDetail, ...visibilityDetail, ...manualPauseDetail, accessibilityProfile: currentAccessibilityProfile(), ruleCheckStatus: ruleCheckComplete ? '완료' : '미완료', sessionMode: sessionMode === 'practice' ? '연습 모드' : '실전형 연습' }, id: newSessionResultId(gameId), completedAt: new Date().toISOString() };
     visibilityPausedRef.current = false;
     setVisibilityPaused(false);
     setResult(completed);
@@ -1145,6 +1140,7 @@ export function GameStage({ gameId, onClose, onSwitch, onSave, onComplete, onRea
     visibilityPausedRef.current = startsHidden;
     setVisibilityPaused(startsHidden);
     setVisibilityPauseCount(startsHidden ? 1 : 0);
+    setManualPauseCount(0);
     finishedRun.current = false;
     setSaveNotice('');
     setResult(null);
@@ -1246,7 +1242,7 @@ export function GameStage({ gameId, onClose, onSwitch, onSave, onComplete, onRea
         {strategyGuideOpen && <StrategyGuideDialog initialGameId={gameId} nested onClose={() => setStrategyGuideOpen(false)} />}
         {reviewOpen && result && <ReviewDialog results={[result]} initialSessionId={result.id} nested onClose={() => setReviewOpen(false)} onPracticeGame={() => { setReviewOpen(false); restart('practice'); }} />}
         {readinessOpen && <ReadinessCenter gameId={gameId} onChecked={onReadinessChecked} onClose={() => setReadinessOpen(false)} />}
-        {pendingAction && <SessionActionConfirmation action={pendingAction} onCancel={() => setPendingAction(null)} onConfirm={confirmPendingAction} />}
+        {pendingAction && <SessionActionConfirmation action={pendingAction} pauseNote={pauseIsRecorded ? '계속하면 멈춘 횟수가 결과에 남고 최고 기록 비교에서 빠집니다.' : undefined} onCancel={() => { if (pauseIsRecorded) setManualPauseCount((value) => value + 1); setPendingAction(null); }} onConfirm={confirmPendingAction} />}
         {visibilityPaused && <VisibilityPauseDialog count={visibilityPauseCount} onResume={resumeVisibilityPause} />}
         {assetLoadStatus && <AppointmentAssetDialog status={assetLoadStatus} onRetry={() => void startSession(requestedModeRef.current)} onCancel={cancelPendingStart} />}
       </section>
@@ -1859,7 +1855,9 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
   const game = getGame(result.gameId);
   const visibilityPauses = typeof result.detail?.visibilityPauses === 'number' ? result.detail.visibilityPauses : 0;
   const trialCount = typeof result.detail?.trialCount === 'number' ? result.detail.trialCount : 0;
-  const responseCount = typeof result.detail?.responseCount === 'number' ? result.detail.responseCount : result.medianRt ? trialCount : 0;
+  const manualPauses = typeof result.detail?.manualPauses === 'number' ? result.detail.manualPauses : 0;
+  const consistency = resultConsistency(result);
+  const coaching = resultCoaching(result);
   const rotationDetail = result.gameId === 'rotation' ? [
     ['풀이 수', result.detail?.attemptCount ?? 0],
     ['조작 효율', result.detail?.clickEfficiency ?? '—'],
@@ -1902,15 +1900,14 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
     ['고확신 오답', result.review?.summary.errorCounts['mouse-overconfidence'] ?? 0],
   ] : [];
   const hasReview = hasReviewData(result.review);
-  const hasActionableReview = Boolean(result.review?.attempts.some((attempt) => attempt.errorCodes.length > 0));
   const potionEvidenceTrials = typeof result.detail?.evidenceTrials === 'number' ? result.detail.evidenceTrials : 0;
   const potionEvidenceRate = typeof result.detail?.evidenceDecisionRate === 'string' ? Number.parseInt(result.detail.evidenceDecisionRate, 10) : 0;
   const potionUsesEvidenceScore = result.gameId === 'potion' && result.detail?.scoringVersion === 'potion-evidence-v1';
   const accuracyLabel = potionUsesEvidenceScore ? '근거 정렬률' : result.gameId === 'potion' ? '결과 적중률' : result.gameId === 'path' ? '첫 제출 최대득점률' : '정확도';
   const errorLabel = potionUsesEvidenceScore ? '근거 반대·무응답' : result.gameId === 'potion' ? '결과 미적중' : result.gameId === 'path' ? '최대득점 미달' : '오류';
   const responseTimeLabel = result.gameId === 'path' ? '경로 연결 중앙시간' : '중앙 반응';
-  const coachTitle = hasActionableReview
-    ? '틀린 이유가 보였어요. 지금 복습하면 더 빨리 익숙해집니다.'
+  const coachTitle = coaching
+    ? coaching.title
     : result.gameId === 'potion' && potionEvidenceTrials === 0
       ? '아직 비교할 누적 근거가 적습니다. 관찰을 더 쌓아 보세요.'
       : result.gameId === 'potion' && potionEvidenceRate >= 85
@@ -1918,8 +1915,8 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
     : result.accuracy >= 85
       ? '흐름을 안정적으로 마쳤어요. 같은 감각을 한 번 더 이어가 보세요.'
       : '한 세션을 끝낸 것부터 좋은 출발이에요. 다음에는 한 가지 기준만 더 선명하게 잡아보세요.';
-  const coachCopy = hasActionableReview
-    ? reviewAdvice[result.gameId]
+  const coachCopy = coaching
+    ? coaching.copy
     : result.gameId === 'potion'
       ? '확률적 결과 적중률보다 같은 조합의 누적 우세색과 판단이 일치했는지를 먼저 확인하세요.'
     : mode === 'practice'
@@ -1935,18 +1932,20 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
       <div className="result-metrics">
         <article><span>{accuracyLabel}</span><b>{potionUsesEvidenceScore && potionEvidenceTrials === 0 ? '—' : `${result.accuracy}%`}</b></article>
         <article aria-describedby={result.medianRt > 0 ? 'result-time-note' : undefined}><span>{responseTimeLabel}</span><b>{result.medianRt ? `${result.medianRt}ms` : '—'}</b></article>
-        <article><span>일관성</span><b>{responseCount >= 2 ? `${result.stability}%` : '—'}</b></article>
+        <article aria-describedby="result-consistency-note"><span>일관성</span><b>{consistency.value === null ? '—' : `${consistency.value}%`}</b></article>
         <article><span>{errorLabel}</span><b>{result.errors}</b></article>
       </div>
       {result.medianRt > 0 && <aside id="result-time-note" className="result-time-note" aria-label="시간 기록 안내"><p>시간값은 응답·풀이 기록의 중앙값이며 전체 진행시간이 아닙니다. 기기·화면·입력 방식에 영향을 받으니 비슷한 환경에서 비교하세요. 기기 지연은 따로 보정하지 않습니다.</p></aside>}
+      <aside id="result-consistency-note" className="result-time-note" aria-label="일관성 안내"><p>{consistency.note}</p></aside>
       {rotationDetail.length > 0 && <aside className="rotation-result-detail" aria-label="도형 회전 상세 결과"><b>도형 회전 상세</b><dl>{rotationDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>조작 효율은 정답 문제의 최소 단계 수를 회전·반전·지움·초기화에 실제 사용한 조작 수로 나눈 연습 지표입니다.</p></aside>}
       {nbackDetail.length > 0 && <aside className="rotation-result-detail nback-result-detail" aria-label="도형 순서 상세 결과"><b>도형 순서 상세</b><dl>{nbackDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>정확도는 선택한 기억 간격과 응답 유형별 채점 문항을 기준으로 계산합니다.</p></aside>}
       {potionDetail.length > 0 && <aside className="rotation-result-detail potion-result-detail" aria-label="마법약 판단 상세 결과"><b>판단 품질과 실제 결과를 분리했습니다</b><dl>{potionDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>낮은 확률의 결과가 나온 것은 판단 오류가 아닙니다. 복습에서는 선택 당시 누적 관찰과 일치했는지를 따로 확인합니다.</p></aside>}
       {pathDetail.length > 0 && <aside className="rotation-result-detail path-result-detail" aria-label="길 만들기 상세 결과"><b>첫 제출과 최종 해결을 분리했습니다</b><dl>{pathDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>첫 제출 최대득점률은 첫 확인에서 모든 차량이 도착하고 목표 울타리 수도 맞은 문제만 계산합니다. 연습에서 고쳐 푼 문제는 경로 연결 완료와 수정 후 최대득점에 따로 남깁니다.</p></aside>}
       {mouseDetail.length > 0 && <aside className="rotation-result-detail mouse-result-detail" aria-label="고양이 술래잡기 상세 결과"><b>판단과 확신을 함께 확인하세요</b><dl>{mouseDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>확신도가 높은 것 자체는 점수가 아닙니다. 고확신 오답이 있다면 복습에서 해당 위치 판단을 먼저 확인하세요.</p></aside>}
       {visibilityPauses > 0 && <aside className="result-storage-notice result-comparison-notice" role="status"><b>탭 이탈 {visibilityPauses}회 · 참고용 기록</b><p>다른 탭에 있던 시간은 제외했으며, 공정한 비교를 위해 이 결과는 동일 설정 최고 기록 계산에 포함하지 않습니다.</p></aside>}
+      {manualPauses > 0 && <aside className="result-storage-notice result-comparison-notice" role="status"><b>중간에 멈춤 {manualPauses}회 · 참고용 기록</b><p>멈춘 시간은 제외했지만 그동안에도 문제를 생각할 수 있어서, 이 결과는 동일 설정 최고 기록 계산에 포함하지 않습니다.</p></aside>}
       {storageNotice && <aside className="result-storage-notice" role="status"><b>기록 저장 안내</b><p>{storageNotice}</p></aside>}
-      {hasActionableReview && <aside className="result-review"><b>이번 세션 복습 포인트</b><p>{reviewAdvice[result.gameId]}</p></aside>}
+      {coaching?.next && <aside className="result-review"><b>함께 볼 복습 포인트: {coaching.next.label} ({coaching.next.count}번)</b><p>{coaching.next.tip}</p></aside>}
       <div className="result-actions"><button onClick={onRestart}>{mode === 'practice' ? '다시 연습' : '실전형으로 다시 하기'}</button>{mode === 'practice' && <button type="button" className="result-guide" onClick={onOpenSimulationSettings}>실전형 설정 확인</button>}{hasReview && <button className="result-review-button" onClick={(event) => onReview(event.currentTarget)}>문항별 복습</button>}<button className="result-guide" onClick={onOpenGuide}>공략 복습</button><button className="stage-start" onClick={onClose}>게임 목록 <span>→</span></button></div>
       <small>개인 연습 기록이며 실제 역량검사 점수나 채용 결과가 아닙니다.</small>
     </section>

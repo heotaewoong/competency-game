@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { GameId, SessionResult } from './game-data.ts';
-import { SIMULATION_PRESET_VERSION, getResultComparisonKey, getResultMode } from './result-comparison.ts';
+import { SIMULATION_PRESET_VERSION, getComparisonExclusion, getResultComparisonKey, getResultMode, summarizeModeBest } from './result-comparison.ts';
 
 function result(gameId: GameId, detail?: Record<string, string | number>): SessionResult {
   return { id: 'session', gameId, completedAt: '2026-08-31T00:00:00.000Z', accuracy: 80, medianRt: 900, stability: 70, errors: 2, detail };
@@ -63,4 +63,31 @@ test('마법약은 점수 정의가 같은 기록끼리만 비교한다', () => 
   const simulation = { sessionMode: '실전형 연습', quantity: 42, paceMs: 7000, simulationPresetVersion: SIMULATION_PRESET_VERSION };
   assert.equal(getResultComparisonKey(result('potion', { sessionMode: '실전형 연습' })), null);
   assert.notEqual(getResultComparisonKey(result('potion', { ...simulation, scoringVersion: 'potion-evidence-v1' })), null);
+});
+
+const simulationDetail = { sessionMode: '실전형 연습', quantity: 30, paceMs: 4500, simulationPresetVersion: SIMULATION_PRESET_VERSION, visibilityPauses: 0 };
+const practiceDetail = { sessionMode: '연습 모드', quantity: 10, paceMs: 3000, practiceFocus: 'full', guidedPacing: '설정 제한시간 적용' };
+const played = (day: number, accuracy: number, detail: Record<string, string | number>): SessionResult => ({ ...result('rps', detail), id: `day-${day}`, completedAt: new Date(Date.UTC(2026, 8, day)).toISOString(), accuracy });
+
+test('실전형에서 직접 멈춘 판은 비교에서 빼고, 멈춤 정보가 없는 예전 기록과 0회 기록은 같은 조건으로 본다', () => {
+  const legacy = result('rps', simulationDetail);
+  const clean = result('rps', { ...simulationDetail, manualPauses: 0 });
+  const paused = result('rps', { ...simulationDetail, manualPauses: 1 });
+  assert.equal(getResultComparisonKey(clean), getResultComparisonKey(legacy));
+  assert.equal(getResultComparisonKey(paused), null);
+  assert.equal(getComparisonExclusion(paused), 'manual-pause');
+  assert.equal(getComparisonExclusion(clean), null);
+});
+
+test('마지막 판의 모드·설정·멈춤과 상관없이 모드별 최고 점수가 남는다', () => {
+  const sessions = [
+    played(1, 97, simulationDetail),
+    played(2, 90, practiceDetail),
+    played(3, 60, { ...practiceDetail, quantity: 11 }),
+    played(4, 99, { ...simulationDetail, visibilityPauses: 1 }),
+    played(5, 100, { ...simulationDetail, manualPauses: 1 }),
+  ];
+  assert.deepEqual(summarizeModeBest(sessions, 'simulation'), { best: 97, count: 1, fromOtherSettings: false });
+  assert.deepEqual(summarizeModeBest(sessions, 'practice'), { best: 90, count: 2, fromOtherSettings: true });
+  assert.equal(summarizeModeBest([result('rps')], 'practice'), null);
 });
