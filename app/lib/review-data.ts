@@ -132,7 +132,7 @@ export const reviewErrorCatalog: Record<GameId, Record<string, ReviewErrorMeta>>
     timeout: { label: '시간 초과', tip: '14개 조합을 각각 독립된 장부로 생각하고, 현재 조합의 누적 결과만 확인하세요.' },
   },
   nback: {
-    'nback-miss': { label: '일치 도형 놓침', tip: '2번째 전·3번째 전 기억 칸을 분리하고 매 문제 한 칸씩만 갱신하세요.' },
+    'nback-miss': { label: '일치 도형 놓침', tip: '비교할 순서의 도형 이름을 먼저 떠올리고, 문제가 넘어갈 때마다 한 칸씩만 밀어 주세요.' },
     'nback-false-alarm': { label: '일치하지 않는데 선택', tip: '바로 전 도형은 무시하고 정확히 N칸 전 도형만 비교하세요.' },
     'nback-wrong-lag': { label: '2번째·3번째 전 혼동', tip: '두 기억 칸에 서로 다른 위치 이름을 붙여 비교 순서를 고정하세요.' },
     timeout: { label: '응답 누락', tip: '한 글자 암기명을 사용하고, 정답을 오래 검산하기보다 큐를 계속 갱신하세요.' },

@@ -101,14 +101,14 @@ export const ruleChecksByGame: Record<GameId, readonly [RuleCheckItem, RuleCheck
       prompt: '2-back 문제에서 현재 도형은 무엇과 비교하나요?',
       choices: ['바로 직전 도형', '두 번째 전 도형', '세 번째 뒤 도형'],
       correctIndex: 1,
-      explanation: '2-back은 현재 도형을 두 번째 전에 나온 도형과 비교합니다.',
+      explanation: '2-back은 현재 도형을 두 번째 전에 나온 도형과 비교합니다. 같으면 ←, 다르면 Space입니다.',
     },
     {
       id: 'nback-neither',
       prompt: '2·3-back에서 현재 도형이 두 번째 전, 세 번째 전과 모두 다르면 어떻게 하나요?',
-      choices: ['두 번째 전을 선택', '세 번째 전을 선택', '둘 다 아님을 선택'],
+      choices: ['두 번째 전을 선택', '세 번째 전을 선택', '둘 다 다름을 선택'],
       correctIndex: 2,
-      explanation: '두 비교 대상과 모두 다르면 둘 다 아님 응답을 선택합니다.',
+      explanation: '두 비교 대상과 모두 다르면 둘 다 다름을 선택합니다. 키는 Space입니다.',
     },
   ],
   number: [
@@ -145,18 +145,18 @@ export const ruleChecksByGame: Record<GameId, readonly [RuleCheckItem, RuleCheck
   ],
   mouse: [
     {
-      id: 'mouse-order',
-      prompt: '고양이 판단 전에 가장 먼저 기억해야 하는 것은 무엇인가요?',
-      choices: ['생쥐가 있던 위치', '격자 테두리 색', '라운드 번호'],
-      correctIndex: 0,
-      explanation: '생쥐 위치를 먼저 기억한 뒤 고양이 위치와 비교해 찾음·놓침을 판단합니다.',
+      id: 'mouse-cell',
+      prompt: '생쥐가 2행 3열과 5행 1열에 있었습니다. 빨간 고양이가 2행 4열에 나타났다면 무엇을 고르나요?',
+      choices: ['바로 옆 칸이니 찾았다', '같은 칸이 아니니 놓쳤다', '색 없는 고양이까지 보고 판단한다'],
+      correctIndex: 1,
+      explanation: '생쥐가 있던 바로 그 칸에 고양이가 있어야 찾았다입니다. 옆 칸이면 놓쳤다이고, 색 없는 고양이는 묻지 않습니다.',
     },
     {
       id: 'mouse-confidence',
       prompt: '확신도 응답은 어떻게 사용하는 것이 좋나요?',
       choices: ['항상 최고 확신을 고른다', '판단의 실제 확신 정도를 따로 표시한다', '정답 점수와 같은 뜻으로 본다'],
       correctIndex: 1,
-      explanation: '확신도는 정확도와 별개인 자기 판단 기록입니다. 높은 확신 자체가 정답 점수는 아닙니다.',
+      explanation: '공개 해설은 기억에 대한 확신(메타인지)도 함께 확인한다고 설명합니다. 또렷하면 높게, 흐리면 낮게 고르세요. 이 앱에서 높은 확신 자체가 정답 점수는 아닙니다.',
     },
   ],
 };

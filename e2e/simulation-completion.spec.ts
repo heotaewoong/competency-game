@@ -272,6 +272,8 @@ test('도형 순서 기억하기 실전형은 각 라운드의 실제 정답을 
           ? '3번째 전과 같음'
           : secondRound ? '둘 다 다름' : '2번째 전과 다름';
       const answer = actions.filter({ hasText: decision });
+      // 원래는 새 도형 0ms에 답했다. 새 도형 뒤 150ms 안의 입력은 앞 문항에 늦게 누른 것으로 보고 받지 않는다.
+      await advanceClock(200);
       await answer.click();
       await expect(answer).toHaveAttribute('aria-pressed', 'true');
       await expectAllButtonsDisabled(actions);
@@ -348,7 +350,7 @@ test('도형 순서 기억하기 실전형은 각 라운드의 실제 정답을 
       expect(after).toMatchObject({ wall: clockStart!.wall + 162_000, ticks: clockStart!.performance + 162_000, resultCount: 1, generation, results: [] });
       await expectClock();
     } else {
-      await advanceClock(3_000);
+      await advanceClock(shouldAnswerCorrectly ? 2_800 : 3_000);
     }
     if (shouldAnswerCorrectly) await expect(progress).toHaveAttribute('aria-valuenow', String(currentProgress + 1));
 
@@ -589,7 +591,8 @@ test('고양이 술래잡기 실전형은 위치 제시 네 단계와 색상 판
     await expect(blue).toBeVisible();
     await expect(blue.locator('.decision-groups button')).toHaveCount(8);
     await runPastDeadline(page, blue.locator('.decision-time'), 4_000);
-    await page.clock.runFor(250);
+    // 원래 250ms였다. 파랑 정오 신호도 빨강처럼 420ms 보인다.
+    await page.clock.runFor(350);
   }
 
   await expectSimulationResult(page, game, '오류', 40, pageErrors);

@@ -1369,7 +1369,8 @@ test(outcome === '정답' ? '도형 순서 실전형 마감 직전 정답은 수
     const nextCorrectAnswer = actions.filter({ hasText: nextCorrectDecision });
     await expect(nextCorrectAnswer).toHaveCount(1);
     await expect(nextCorrectAnswer).toBeEnabled();
-    await expectClock();
+    // 원래는 새 도형 50ms에 답했다. 새 도형 뒤 150ms 안의 입력은 앞 문항에 늦게 누른 것으로 보고 받지 않는다.
+    await advanceClock(150);
     await nextCorrectAnswer.click();
     const replacement = await readSnapshot();
     await testInfo.attach('nback-previous-error-replaced', { body: JSON.stringify(replacement), contentType: 'application/json' });
@@ -1381,7 +1382,7 @@ test(outcome === '정답' ? '도형 순서 실전형 마감 직전 정답은 수
     await expect(signal).toHaveCSS('color', 'rgb(25, 112, 103)');
     await page.screenshot({ path: testInfo.outputPath('nback-previous-error-replaced.png') });
     await expectClock();
-    await advanceClock(2949);
+    await advanceClock(2799);
     await expect(workspace.locator('.workspace-progress i')).toHaveAttribute('aria-valuenow', '2');
     await expect(signal).toHaveText('정답');
     for (const action of await actions.all()) await expect(action).toBeDisabled();
@@ -1403,21 +1404,22 @@ test(outcome === '정답' ? '도형 순서 실전형 마감 직전 정답은 수
     const thirdWrongAnswer = actions.filter({ hasText: thirdWrongDecision });
     await expect(thirdWrongAnswer).toHaveCount(1);
     await expect(thirdWrongAnswer).toBeEnabled();
-    await expectClock();
+    // 원래는 새 도형 0ms에 답했다. 새 도형 뒤 150ms 안의 입력은 앞 문항에 늦게 누른 것으로 보고 받지 않는다.
+    await advanceClock(200);
     await thirdWrongAnswer.click();
     const thirdWrong = await readSnapshot();
     await testInfo.attach('nback-third-wrong-accepted', { body: JSON.stringify(thirdWrong), contentType: 'application/json' });
     expect(thirdWrong).toMatchObject({ progress: '3', glyph: cleared.glyph, enabled: 0, selected: [thirdWrongDecision], currentSignalCount: 1,
       signals: [{ label: '오답', tone: 'error', aria: '응답 결과: 오답' }],
       generation: initial.generation, savedCount: 0, storageError: null, resultCount: 0 });
-    expect(thirdWrong.wall).toBe(clockStart.wall + 20000);
-    expect(thirdWrong.ticks).toBe(clockStart.ticks + 20000);
+    expect(thirdWrong.wall).toBe(clockStart.wall + 20200);
+    expect(thirdWrong.ticks).toBe(clockStart.ticks + 20200);
     expect(thirdWrong.live).toBe(`47문항 중 3번째. 오답 · 현재 도형 ${cleared.glyph}. 응답 저장됨. 고정 간격이 끝나면 다음 도형으로 이동합니다.`);
     expect(thirdWrong.footer).toBe(`오답 · 현재 도형 ${cleared.glyph}. 응답 저장됨. 고정 간격이 끝나면 다음 도형으로 이동합니다.`);
     await expect(signal).toHaveCSS('color', 'rgb(163, 63, 73)');
     await page.screenshot({ path: testInfo.outputPath('nback-third-wrong-accepted.png') });
     await expectClock();
-    await advanceClock(2999);
+    await advanceClock(2799);
     const beforeCarry = await readSnapshot();
     await testInfo.attach('nback-third-wrong-before-carry', { body: JSON.stringify(beforeCarry), contentType: 'application/json' });
     expect(beforeCarry).toEqual({ ...thirdWrong, wall: clockStart.wall + 22999, ticks: clockStart.ticks + 22999 });
@@ -1628,7 +1630,8 @@ test('도형 순서 실전형 첫 무응답 경계는 다음 자극과 새 정�
   await expect(signal).toHaveText('이전 문항: 시간 초과');
   for (const action of await actions.all()) await expect(action).toBeEnabled();
   expect(advancedMs).toBe(17050);
-  await expectClock();
+  // 원래는 새 도형 50ms에 답했다. 새 도형 뒤 150ms 안의 입력은 앞 문항에 늦게 누른 것으로 보고 받지 않는다.
+  await advanceClock(150);
   const correctDecision = after.glyph === history.at(-3) ? '2번째 전과 같음' : '2번째 전과 다름';
   const correctAnswer = actions.filter({ hasText: correctDecision });
   await expect(correctAnswer).toHaveCount(1);
@@ -1642,7 +1645,7 @@ test('도형 순서 실전형 첫 무응답 경계는 다음 자극과 새 정�
   await expect(live).toHaveText(`47문항 중 2번째. 정답 · 현재 도형 ${after.glyph}. 응답 저장됨. 고정 간격이 끝나면 다음 도형으로 이동합니다.`);
   await expect(signal).toHaveAttribute('aria-label', '응답 결과: 정답');
   await expect(workspace.locator('.workspace-foot > b')).not.toContainText('정답은');
-  await advanceClock(2949);
+  await advanceClock(2799);
   expect(advancedMs).toBe(19999);
   await expect(progress).toHaveAttribute('aria-valuenow', '2');
   await expect(signal).toHaveText('정답');
@@ -1738,6 +1741,8 @@ test('도형 순서 실전형 정오 표시는 고정 간격과 일시정지 잔
   glyphHistory.push(firstGlyph!);
   await advanceClock(20);
   await expect(workspace).toBeFocused();
+  // 원래는 새 도형 20ms에 답했다. 새 도형 뒤 150ms 안의 입력은 앞 문항에 늦게 누른 것으로 보고 받지 않는다.
+  await advanceClock(180);
   const wrongDecision = firstGlyph === glyphHistory.at(-3) ? '2번째 전과 다름' : '2번째 전과 같음';
   const wrongAnswer = actions.filter({ hasText: wrongDecision });
   await expect(wrongAnswer).toHaveCount(1);
@@ -1769,9 +1774,9 @@ test('도형 순서 실전형 정오 표시는 고정 간격과 일시정지 잔
   await expect(stage.locator('.stage-content')).toHaveAttribute('inert', '');
   await expect(stage.locator('.stage-content')).toHaveAttribute('aria-hidden', 'true');
   await expect(stimulus).toHaveCount(0);
-  // 첫 채점 시작 9000ms부터 응답 전 초점 20ms와 정지 전 300ms를 소비했다.
+  // 첫 채점 시작 9000ms부터 응답 전 초점 20ms, 늦은 입력 보호 180ms와 정지 전 300ms를 소비했다(보호 전 기대값 2680).
   const pausedRemainingMs = 3000 - (advancedMs - 9000);
-  expect(pausedRemainingMs).toBe(2680);
+  expect(pausedRemainingMs).toBe(2500);
   await expect(deadline).toHaveAttribute('aria-valuenow', String(pausedRemainingMs));
   await advanceClock(20);
   await expect(confirmation.getByRole('button', { name: '계속 연습' })).toBeFocused();
@@ -1813,6 +1818,7 @@ test('도형 순서 실전형 정오 표시는 고정 간격과 일시정지 잔
   await expect(liveResult).toContainText(`현재 도형 ${nextGlyph}. 지금 분류하세요.`);
   await advanceClock(20);
   await expect(workspace).toBeFocused();
+  await advanceClock(180);
   const correctDecision = nextGlyph === glyphHistory.at(-3) ? '2번째 전과 같음' : '2번째 전과 다름';
   const correctAnswer = actions.filter({ hasText: correctDecision });
   await expect(correctAnswer).toHaveCount(1);
@@ -1836,7 +1842,7 @@ test('도형 순서 실전형 정오 표시는 고정 간격과 일시정지 잔
   await expect(signal).toHaveText('정답');
   await page.screenshot({ path: testInfo.outputPath('nback-simulation-next-correct-fixed-interval.png') });
   const correctRemainingMs = 3000 - (advancedMs - nextStimulusStartMs);
-  expect(correctRemainingMs).toBe(2680);
+  expect(correctRemainingMs).toBe(2500);
   await advanceClock(correctRemainingMs - 1);
   await expect(progress).toHaveAttribute('aria-valuenow', '2');
   await expect(signal).toHaveText('정답');
@@ -2648,15 +2654,16 @@ test('고양이 실전형 정오 신호는 제시·색상 전환 경계와 표�
   await blue.getByRole('button', { name: blueCorrect.name, exact: true }).click();
   await expectClock();
   await expectSignal('정답');
-  await advanceClock(179);
-  expect(advancedMs).toBe(12099);
+  // 원래 파랑 신호는 180ms만 보였다. 빨강과 같은 420ms로 맞췄다.
+  await advanceClock(419);
+  expect(advancedMs).toBe(12339);
   await expect(blue).toBeVisible();
   await expect(presentation).toHaveCount(0);
   await expectSignal('정답');
-  await page.screenshot({ path: testInfo.outputPath('mouse-simulation-blue-correct-179.png') });
+  await page.screenshot({ path: testInfo.outputPath('mouse-simulation-blue-correct-419.png') });
   await expectClock();
   await advanceClock(1);
-  expect(advancedMs).toBe(12100);
+  expect(advancedMs).toBe(12340);
   await expect(blue).toHaveCount(0);
   await expect(workspace.locator('.workspace-progress > span')).toHaveText('2 / 20 라운드');
   await expectPresentation('생쥐 위치를 기억하세요.', 1000);
