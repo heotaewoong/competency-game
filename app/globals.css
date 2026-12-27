@@ -25,6 +25,8 @@ button, a { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .55; }
 a { color: inherit; text-decoration: none; }
+/* 한글 낱말 가운데("4문/항", "미공/개")에서 줄을 바꾸지 않는다. 한 낱말이 칸보다 길 때만 끊는다. */
+:where(p, h2, h3, li, dd, small) { word-break: keep-all; overflow-wrap: anywhere; }
 button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid #1267d6; outline-offset: 3px; }
 .sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
 .site-shell { min-height: 100vh; }
@@ -556,7 +558,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .game-workspace.game-rotation { height: min(880px, calc(100dvh - 24px)); }
 .stage-content { min-height: inherit; }.stage-content:has(.game-workspace) { height: 100%; }
 .game-workspace:focus:not(:focus-visible), .stage-result:focus:not(:focus-visible) { outline: none; }
-.game-workspace:focus-visible, .stage-result:focus-visible { outline: 3px solid #1267d6; outline-offset: -4px; }
+.game-workspace:focus-visible, .stage-result:focus-visible, .workspace-body:focus-visible { outline: 3px solid #1267d6; outline-offset: -4px; }
+/* 문제가 바뀔 때 초점을 받는 놀이판도 브라우저 기본 검은 테두리 대신 같은 파란 테두리를 쓴다. */
+.rps-board:focus-visible, .rps-round-transition:focus-visible, .number-board-pro:focus-visible, .number-round-transition:focus-visible, .appointment-shell > section:focus-visible, .rotation-process-track:focus-visible { outline: 3px solid #1267d6; outline-offset: 2px; }
+.number-board-pro:focus-visible { border-radius: 14px; outline-offset: 4px; }
 .workspace-head { min-height: 82px; padding: 16px 22px; display: grid; grid-template-columns: 1fr auto 42px; align-items: center; gap: 22px; border-bottom: 1px solid var(--line); background: #fff; position: sticky; top: 0; z-index: 10; }
 .workspace-head p { margin: 0; color: var(--brand); font-size: 9px; font-weight: 850; letter-spacing: .11em; }.workspace-head h2 { margin: 4px 0 0; font-size: 22px; letter-spacing: -.03em; }.workspace-head > button { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 50%; color: #727d8f; background: #fff; font-size: 21px; }
 .workspace-head p .mode-chip { margin-left: 7px; padding: 3px 5px; border-radius: 5px; color: #fff; background: #7582d7; font-size: 7px; letter-spacing: 0; }
@@ -636,7 +641,12 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 /* Keep five 44px cell interiors plus their existing cell/grid borders and edge tracks. */
 .path-shell { --edge-size: clamp(32px, 10cqw, 54px); width: min(458px, 100%); min-width: calc(5 * (44px + 2px) + 2px + 2 * var(--edge-size)); margin: 0 auto; display: grid; grid-template-columns: var(--edge-size) minmax(0, 1fr) var(--edge-size); grid-template-rows: var(--edge-size) auto var(--edge-size); grid-template-areas: ". top ." "left board right" ". bottom ."; align-items: stretch; }
 .edge-row { display: grid; grid-template-columns: repeat(5, 1fr); }.edge-column { display: grid; grid-template-rows: repeat(5, 1fr); }.edge-row.top { grid-area: top; }.edge-row.bottom { grid-area: bottom; }.edge-column.left { grid-area: left; }.edge-column.right { grid-area: right; }
-.edge-marker { min-width: 0; min-height: 0; display: grid; place-items: center; position: relative; }.edge-marker > span { position: absolute; z-index: 2; display: grid; place-items: center; color: var(--marker); font-size: 18px; }.edge-marker > span b { position: absolute; right: -5px; bottom: -4px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: color-mix(in srgb, var(--marker) 52%, #101a2c); font-size: 11px; line-height: 1; }.edge-marker .passenger { font-size: 22px; }
+.edge-marker { min-width: 0; min-height: 0; display: grid; place-items: center; position: relative; }/* 가장자리 폭이 24px뿐이라 이름표를 그림 위에 겹치지 않고 칸을 따라 나란히 둔다: 위아래는 옆으로, 양옆은 아래로. */
+.edge-marker > span { position: absolute; z-index: 5; display: flex; align-items: center; justify-content: center; gap: 1px; color: var(--marker); font-size: 18px; line-height: 1; white-space: nowrap; pointer-events: none; }
+.edge-marker:is([data-side="left"], [data-side="right"]) > span { flex-direction: column; }
+.edge-marker .path-miss { position: absolute; right: calc(100% - 2px); width: 15px; height: 15px; display: grid; place-items: center; border: 1px solid #fff; border-radius: 4px; color: #fff; background: #8f2430; font-size: 10px; font-style: normal; font-weight: 900; line-height: 1; -webkit-text-stroke: 0; }
+.edge-marker:is([data-side="left"], [data-side="right"]) .path-miss { right: auto; bottom: calc(100% - 2px); }
+.edge-marker > span b { width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 50%; color: #fff; background: color-mix(in srgb, var(--marker) 52%, #101a2c); font-size: 11px; line-height: 1; }.edge-marker .passenger { font-size: 22px; }
 /* Give the ratio-sized grid a definite inline size before its rows are sized. */
 .path-grid { grid-area: board; width: 100%; min-width: 0; aspect-ratio: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid #aeb5bf; background: #fff; }
 .path-cell { position: relative; min-width: 0; aspect-ratio: 1; overflow: hidden; border: 1px solid #d0d5dc; background: #fff; }.path-cell::before, .path-cell::after { content: ''; position: absolute; z-index: 0; left: 13%; top: 47%; width: 74%; height: clamp(3px, .8cqw, 5px); border-radius: 999px; background: #e7ebef; pointer-events: none; }.path-cell::before { transform: rotate(45deg); }.path-cell::after { transform: rotate(-45deg); }.path-cell:focus-within { z-index: 3; outline: 3px solid rgba(8,122,85,.3); outline-offset: -3px; }
@@ -792,7 +802,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 }
 
 /* Number */
-.number-layout { width: min(560px, 100%); }.number-rule { min-height: 52px; margin-bottom: 11px; display: flex; align-items: stretch; justify-content: center; gap: 8px; }.number-rule span { min-width: 130px; padding: 10px 13px; display: flex; align-items: center; justify-content: space-between; border: 1px solid #dce6cb; border-radius: 9px; color: #718057; background: #fbfff5; font-size: 10px; }.number-rule span.basic { justify-content: center; color: #55722d; font-weight: 800; }.number-rule b { color: #537825; font-size: 20px; }.number-rule em { min-width: 82px; padding: 0 9px; display: grid; place-items: center; border: 1px solid #dce2eb; border-radius: 9px; color: #5c687b; background: #fff; font-size: 9px; font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
+.number-layout { width: min(560px, 100%); }.number-rule { min-height: 52px; margin-bottom: 11px; display: flex; align-items: stretch; justify-content: center; gap: 8px; }.number-rule span { min-width: 130px; padding: 10px 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px; word-break: keep-all; border: 1px solid #dce6cb; border-radius: 9px; color: #718057; background: #fbfff5; font-size: 10px; }.number-rule span.basic { justify-content: center; color: #55722d; font-weight: 800; }.number-rule b { color: #537825; font-size: 20px; }.number-rule em { min-width: 82px; padding: 0 9px; display: grid; place-items: center; border: 1px solid #dce2eb; border-radius: 9px; color: #5c687b; background: #fff; font-size: 9px; font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
 /* 두 번 누르기 숫자를 빠르게 칠 때 휴대폰 화면이 확대되지 않게 한다. */
 .number-board-pro button { touch-action: manipulation; }
 .number-board-pro { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }.number-board-pro button { min-height: 44px; aspect-ratio: 1.65; border: 1px solid #d7dfe9; border-radius: 13px; color: #243149; background: #fff; box-shadow: 0 4px 12px rgba(20, 32, 51, .04); font-size: 27px; font-weight: 850; }.number-board-pro button:active { color: #fff; background: #6f9f2a; transform: scale(.97); }.number-board-pro button.target { color: #fff; background: #6f9f2a; border-color: #6f9f2a; box-shadow: 0 0 0 5px rgba(111, 159, 42, .13); }
@@ -804,12 +814,12 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px soli
 .game-count .count-wrap.phase-answer > .count-board > button { padding-bottom: 1px; padding-inline: 1px; }
 
 /* Mouse */
-.mouse-layout { width: min(900px, 100%); display: grid; grid-template-columns: minmax(300px, 500px) minmax(240px, 1fr); gap: 12px 26px; align-items: center; }.mouse-layout > .stage-sequence, .mouse-layout > .time-strip { width: 100%; grid-column: 1 / -1; margin-bottom: 0; }
+.mouse-layout { width: min(900px, 100%); display: grid; grid-template-columns: minmax(300px, 500px) minmax(240px, 1fr); gap: 12px 26px; align-items: center; }.mouse-layout > .stage-sequence, .mouse-layout > .time-strip { width: 100%; grid-column: 1 / -1; margin-bottom: 0; }.mouse-layout > .guided-pacing-note { grid-column: 1 / -1; justify-self: center; margin: 0; }
 /* The whole 6x6 board must be visible without scrolling: --mouse-chrome is the
    height of the step tabs, timer and gaps above it inside the play area. */
 .game-mouse .workspace-body { container-type: size; }
 .mouse-layout { --mouse-chrome: 90px; }
-.mouse-layout:has(> .guided-pacing-note) { --mouse-chrome: 112px; }
+.mouse-layout:has(> .guided-pacing-note) { --mouse-chrome: 96px; }
 .game-mouse[data-mode="simulation"] .mouse-layout { --mouse-chrome: 46px; }
 .mouse-board-pro { width: min(100%, 500px, max(220px, 100cqh - var(--mouse-chrome))); min-width: 0; justify-self: center; padding: 6px; display: grid; grid-template-columns: repeat(6, 1fr); border: 1px solid #b9c9c8; border-radius: 16px; background: #f8fbfb; box-shadow: 0 18px 38px rgba(44,63,74,.1); }
 .mouse-board-pro > div { position: relative; min-width: 0; aspect-ratio: 1; display: grid; place-items: center; border: 1px solid #dce6e5; background: rgba(255,255,255,.88); transition: background-color .18s ease, box-shadow .18s ease; }.mouse-board-pro > div:first-child { border-top-left-radius: 9px; }.mouse-board-pro > div:nth-child(6) { border-top-right-radius: 9px; }.mouse-board-pro > div:nth-child(31) { border-bottom-left-radius: 9px; }.mouse-board-pro > div:last-child { border-bottom-right-radius: 9px; }
@@ -866,7 +876,7 @@ html[data-text-scale="large"] .result-time-note p { font-size: 14px; }
   .game-rotation .workspace-body { padding: 12px 9px 22px; }.rotation-phase-banner, .rotation-practice-banner { min-height: 44px; flex-wrap: wrap; }.rotation-phase-banner > small, .rotation-practice-banner > small { width: 100%; margin-left: 0; }.rotation-comparison { grid-template-columns: 1fr 26px 1fr; gap: 6px; }.rotation-comparison > article { min-height: 166px; padding: 7px; border-radius: 13px; }.rotation-shape-wrap { width: 120px; height: 120px; }.rotation-tile-grid { width: 84px; height: 84px; }.rotation-shape.letter b { font-size: 78px; }.rotation-controls { padding: 12px; }.rotation-control-head { align-items: flex-start; flex-direction: column; gap: 6px; }.rotation-op-grid { grid-template-columns: repeat(2, 1fr); }.rotation-op-grid button { min-height: 72px; }.operation-sequence { grid-template-columns: 1fr; overflow-x: auto; padding-bottom: 3px; }.operation-sequence ol { min-width: 520px; grid-template-columns: repeat(8, minmax(60px, 1fr)); }.rotation-click-meter { margin-left: 0; }.rotation-submit-row { flex-wrap: wrap; }.rotation-submit-row > span { width: 100%; }.rotation-submit-row button:not(.primary-submit) { flex: 1 1 calc(50% - 4px); }.rotation-submit-row .primary-submit { flex: 1 1 100%; }.rotation-review > header { align-items: flex-start; }.rotation-answer-compare { grid-template-columns: 1fr; }
   .workspace-head { grid-template-columns: 1fr 44px; }.operation-sequence { overflow-x: visible; }.operation-sequence ol { min-width: 0; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; }.operation-sequence li { height: 44px; padding: 3px 1px; }.operation-sequence li small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }.rotation-letter-picker > div:last-child { grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); }
   .appointment-stimulus, .appointment-question { padding: 18px 10px; }
-  .path-toolbar { flex-wrap: wrap; }.path-toolbar button { margin-left: 0; }.path-shell { --edge-size: 24px; }.edge-marker > span { font-size: 14px; }.edge-marker .passenger { font-size: 17px; }
+  .path-toolbar { flex-wrap: wrap; }.path-toolbar button { margin-left: 0; }.path-shell { --edge-size: 24px; }.edge-marker > span { font-size: 17px; }.edge-marker .passenger { font-size: 17px; }
   .potion-layout { padding: 14px 10px; }.potion-workbench { grid-template-columns: 1fr; gap: 7px; }.potion-workbench-arrow { margin: -2px auto; transform: rotate(90deg); }.potion-recipe-board, .potion-result-preview { padding: 10px; }.ingredient-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }.ingredient-cards article { width: auto; height: auto; min-height: 78px; padding: 7px 2px 4px; }.ingredient-cards article .potion-ingredient-glyph { width: 38px; height: 38px; }.ingredient-cards article > b { font-size: 8px; }.potion-ingredient-code { left: 4px; top: 4px; width: 16px; height: 16px; font-size: 7px; }.potion-result-preview > div { padding-block: 6px 3px; }.potion-result-preview article { min-height: 76px; grid-template-columns: 34px auto; align-content: center; gap: 4px; }.potion-result-preview article .potion-flask { width: 34px; height: 41px; }.potion-result-preview article > b { font-size: 9px; }.potion-observation { align-items: flex-start; flex-direction: column; gap: 7px; }.potion-actions button { min-height: 62px; padding: 6px 8px; }.potion-actions .potion-flask { width: 32px; height: 39px; }.potion-layout h3 { margin-top: 14px; font-size: 14px; }
   .stage-panel[data-game="nback"] .nback-practice-options { padding: 14px; }.stage-panel[data-game="nback"] .nback-difficulty-options, .stage-panel[data-game="nback"] .nback-progression-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }.stage-panel[data-game="nback"] .nback-group-options, .stage-panel[data-game="nback"] .nback-simulation-preset .nback-group-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }.stage-panel[data-game="nback"] .nback-group-options > button { min-height: 108px; grid-template-columns: 1fr; grid-template-rows: auto 34px auto; align-content: center; }.stage-panel[data-game="nback"] .nback-group-options > button b, .stage-panel[data-game="nback"] .nback-group-options > button small, .stage-panel[data-game="nback"] .nback-group-options .nback-group-preview { grid-column: 1; }.stage-panel[data-game="nback"] .nback-group-options > button b { grid-row: 1; }.stage-panel[data-game="nback"] .nback-group-options .nback-group-preview { grid-row: 2; min-width: 0; justify-content: flex-start; }.stage-panel[data-game="nback"] .nback-group-options > button small { grid-row: 3; }
   .nback-intro-diagram { padding: 12px; }
@@ -2712,7 +2722,8 @@ body {
 @media (min-width: 820px) {
   .game-path .workspace-body { grid-template-columns: minmax(290px, 330px) minmax(420px, 520px); gap: 12px 32px; }
   .game-path .path-control-panel { grid-column: 1; grid-row: 2 / 4; }
-  .game-path .path-shell { width: min(520px, 100%); grid-column: 2; grid-row: 2 / 4; }
+  /* 창 높이 24 + 머리글 90 + 바닥글 57 + 여백 26 + 타이머 줄 42 = 239. 낮은 창에서도 다섯째 줄과 아래 이름표가 보인다. */
+  .game-path .path-shell { width: min(520px, 100%, 100dvh - 250px); grid-column: 2; grid-row: 2 / 4; }
 }
 
 /* Short laptop/phone landscape views must expose a useful first action and
@@ -2798,12 +2809,41 @@ body {
   .game-path .path-control-panel .path-toolbar > button { min-height: 46px; grid-column: auto; }
   .game-path .path-control-panel .path-submit { min-width: 0; min-height: 46px; }
 }
-@media (max-width: 819px) and (min-height: 740px) {
+@media (max-width: 819px) and (min-height: 700px) {
   .game-workspace.game-path { height: min(880px, calc(100dvh - 24px)); }
   .game-path .path-shell { width: min(458px, 100%, 100dvh - 432px); }
 }
-@media (max-width: 620px) and (min-height: 740px) {
+@media (max-width: 620px) and (min-height: 700px) {
   .game-workspace.game-path { height: calc(100dvh - 12px); }
+}
+
+/* 약속 정하기 지도: 4×4 전체와 다음 버튼이 한 화면에 보이도록 남은 높이로 크기를 정한다.
+   --map-chrome은 창 높이에서 지도 밖에 쓰는 높이의 합이다. 폭 621 이상은 게임창이 740px에서 멈추므로 764px까지만 센다.
+   칸이 44px보다 작아지지 않게 208px 밑으로는 줄이지 않는다. */
+@media (min-height: 601px) {
+  .location-memory, .location-choice-grid { width: min(390px, 100%, max(208px, min(100dvh, var(--map-window)) - var(--map-chrome))); }
+  .appointment-shell { --map-window: 764px; }
+  .appointment-stimulus { --map-chrome: 522px; }
+  .appointment-question { --map-chrome: 462px; }
+  .appointment-stimulus:has(> .location-memory), .appointment-question:has(> .location-choice-grid) { padding-block: 16px; }
+  .appointment-stimulus:has(> .location-memory) h3, .appointment-question:has(> .location-choice-grid) h3 { margin-block: 8px 14px; }
+  .appointment-stimulus:has(> .location-memory) .single-action { margin-top: 14px; }
+  .location-memory i, .location-choice-grid button { padding: 2px; gap: 1px; }
+  .location-memory i > *, .location-choice-grid button > :is(b, small) { line-height: 1.2; }
+}
+@media (min-width: 621px) and (min-height: 601px) and (max-height: 720px) {
+  .game-appointment .workspace-body { padding-block: 12px; }
+  .appointment-round-rail li { min-height: 32px; }
+  .appointment-stimulus { --map-chrome: 468px; }
+  .appointment-question { --map-chrome: 408px; }
+  .appointment-stimulus:has(> .location-memory), .appointment-question:has(> .location-choice-grid) { padding-block: 12px; }
+  .appointment-stimulus:has(> .location-memory) h3, .appointment-question:has(> .location-choice-grid) h3 { margin-block: 4px 8px; }
+}
+@media (max-width: 620px) and (min-height: 601px) {
+  .appointment-shell { --map-window: 100dvh; }
+  .appointment-stimulus { --map-chrome: 488px; }
+  .appointment-question { --map-chrome: 428px; }
+  .appointment-stimulus:has(> .location-memory) h3, .appointment-question:has(> .location-choice-grid) h3 { margin-block: 6px 10px; }
 }
 
 /* Rotation result: stacked layouts put it below the controls, so pin it to the
@@ -3545,4 +3585,30 @@ html[data-text-scale="large"] :where(.path-toolbar > button, .rotation-practice-
 html[data-text-scale="large"] .animal-marker > .animal-code { font-size: max(12px, calc(var(--marker-size) * .18)); }
 @media (min-width: 621px) {
   .result-actions > button { white-space: nowrap; }
+}
+
+/* 노트북의 낮은 창(높이 601~720)에서 답 버튼과 숫자판 셋째 줄까지 스크롤 없이 보이게 줄인다. */
+@media (min-width: 621px) and (min-height: 601px) and (max-height: 720px) {
+  /* 창 바깥·머리글·바닥글 169 + 본문 여백 44 + 숫자판 위 161 + 줄 틈 18 = 392. */
+  .number-board-pro button { height: calc((100dvh - 400px) / 3); aspect-ratio: auto; }
+  .game-potion .workspace-body { padding-block: 10px; }
+  .potion-layout { padding-block: 12px; }
+  .potion-workbench { margin-top: 6px; }
+  .potion-recipe-board, .potion-result-preview { padding-block: 10px; }
+  .ingredient-cards { margin-top: 8px; gap: 6px; }
+  .ingredient-cards article { min-height: 64px; padding-block: 4px; }
+  .ingredient-cards article .potion-ingredient-glyph { width: 36px; height: 36px; }
+  .potion-result-preview article { min-height: 86px; }
+  .potion-layout h3 { margin-block: 8px; }
+  .potion-actions button { min-height: 60px; }
+}
+@media (max-width: 620px) and (min-height: 601px) and (max-height: 720px) {
+  .potion-workbench-arrow { display: none; }
+  .potion-result-preview article { min-height: 60px; }
+  .potion-observation { flex-flow: row wrap; align-items: center; }
+  .potion-layout h3 { margin-block: 8px 6px; }
+}
+@media (min-height: 601px) and (max-height: 720px) {
+  .potion-block-progress { margin-top: 6px; padding-block: 5px; }
+  .potion-observation { margin-top: 6px; padding-block: 6px; }
 }

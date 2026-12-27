@@ -3046,11 +3046,10 @@ function AppointmentGame({ onFinish, onClose, config, preferences }: GameProps &
 }
 
 // 마지막 확인에서 엉뚱한 곳으로 간 차량과 그 손님에 ✕ 표를 붙인다. 색이 아니라 모양으로 구분한다.
-const missMarkStyle: CSSProperties = { position: 'absolute', left: -4, top: -5, width: 13, height: 13, display: 'grid', placeItems: 'center', borderRadius: 4, color: '#fff', background: '#8f2430', fontSize: 9, fontStyle: 'normal', fontWeight: 900, lineHeight: 1 };
 function EdgeMarker({ side, index, vehicles, missedIds }: { side: Side; index: number; vehicles: Vehicle[]; missedIds: readonly string[] }) {
   const start = vehicles.find((vehicle) => vehicle.start.side === side && vehicle.start.index === index);
   const goal = vehicles.find((vehicle) => vehicle.goal.side === side && vehicle.goal.index === index);
-  return <div className="edge-marker">{start && <span className="vehicle" style={{ '--marker': start.color } as CSSProperties}>{start.icon}<b>{start.id}</b>{missedIds.includes(start.id) && <i style={missMarkStyle} data-path-miss={start.id} aria-hidden="true">✕</i>}</span>}{goal && <span className="passenger" style={{ '--marker': goal.color } as CSSProperties}>●<b>{goal.id}</b>{missedIds.includes(goal.id) && <i style={missMarkStyle} data-path-miss={goal.id} aria-hidden="true">✕</i>}</span>}</div>;
+  return <div className="edge-marker" data-side={side}>{start && <span className="vehicle" style={{ '--marker': start.color } as CSSProperties}>{start.icon}<b>{start.id}</b>{missedIds.includes(start.id) && <i className="path-miss" data-path-miss={start.id} aria-hidden="true">✕</i>}</span>}{goal && <span className="passenger" style={{ '--marker': goal.color } as CSSProperties}>●<b>{goal.id}</b>{missedIds.includes(goal.id) && <i className="path-miss" data-path-miss={goal.id} aria-hidden="true">✕</i>}</span>}</div>;
 }
 
 function pathVehicleSummary(vehicle: Vehicle) {
