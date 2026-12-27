@@ -34,6 +34,9 @@ export const APPOINTMENT_KIND_ORDER = APPOINTMENT_ROUNDS.map((round) => round.ki
 export const APPOINTMENT_SIMULATION_QUESTIONS_PER_ROUND = 10;
 export const APPOINTMENT_SIMULATION_TOTAL_QUESTIONS = APPOINTMENT_ROUNDS.length * APPOINTMENT_SIMULATION_QUESTIONS_PER_ROUND;
 
+/** 사람마다 3개를 보여 주는 전반부에서 셋째 사람까지 봐야 풀리는 문항의 최소 비율(자체 훈련값). */
+const APPOINTMENT_EARLY_THIRD_PERSON_RATE = 0.7;
+
 export const APPOINTMENT_WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'] as const;
 export const APPOINTMENT_LOCATIONS = Array.from({ length: 16 }, (_, index) => `${String.fromCharCode(65 + Math.floor(index / 4))}${(index % 4) + 1}`);
 export const APPOINTMENT_LOCATION_LABELS = [
@@ -48,6 +51,65 @@ export const APPOINTMENT_FOODS = [
   '곱창', '햄버거', '초밥', '국', '치킨', '짜장',
   '만두', '짬뽕', '피자', '족발', '생선', '회',
 ] as const;
+
+/** 화면, 해설, 복습, 화면낭독기 안내가 같은 이름을 쓰도록 문항 값을 사람이 읽는 말로 바꾼다. */
+export function appointmentItemLabel(kind: AppointmentKind, value: string) {
+  if (kind === 'location') {
+    const index = APPOINTMENT_LOCATIONS.indexOf(value);
+    return index >= 0 ? `${APPOINTMENT_LOCATION_LABELS[index]} (${Math.floor(index / 4) + 1}행 ${(index % 4) + 1}열)` : value;
+  }
+  if (kind === 'day') return `${value}요일`;
+  if (kind === 'bus') return `${value}번`;
+  return value;
+}
+
+/** 마지막 한글 글자의 받침에 맞춰 은/는을 고른다. */
+export function withTopicParticle(label: string) {
+  const last = [...label].reverse().find((letter) => letter >= '가' && letter <= '힣');
+  return `${label}${last && (last.charCodeAt(0) - 0xac00) % 28 === 0 ? '는' : '은'}`;
+}
+
+export type AppointmentOutcome = { kind: AppointmentKind; result: 'correct' | 'wrong' | 'timeout' };
+
+const APPOINTMENT_DETAIL_KEYS: Record<AppointmentKind, string> = {
+  day: 'appointmentDayScore',
+  location: 'appointmentLocationScore',
+  food: 'appointmentFoodScore',
+  bus: 'appointmentBusScore',
+};
+
+/** 결과 기록에 유형별 정답 수와 시간 초과 수를 남긴다. 풀지 않은 유형은 넣지 않는다. */
+export function appointmentOutcomeDetail(outcomes: readonly AppointmentOutcome[]) {
+  const detail: Record<string, string | number> = { appointmentTimeouts: outcomes.filter((item) => item.result === 'timeout').length };
+  for (const kind of APPOINTMENT_KIND_ORDER) {
+    const own = outcomes.filter((item) => item.kind === kind);
+    if (own.length) detail[APPOINTMENT_DETAIL_KEYS[kind]] = `${own.filter((item) => item.result === 'correct').length} / ${own.length}`;
+  }
+  return detail;
+}
+
+/** 저장된 결과에서 상세 표와 안내를 만든다. 필드가 없는 예전 기록은 null이다. */
+export function appointmentResultDetail(detail: Readonly<Record<string, unknown>> | undefined) {
+  const scores = APPOINTMENT_ROUNDS.flatMap((round) => {
+    const match = /^(\d+) \/ (\d+)$/.exec(String(detail?.[APPOINTMENT_DETAIL_KEYS[round.kind]] ?? ''));
+    return match && Number(match[2]) > 0 ? [{ label: round.shortLabel, correct: Number(match[1]), total: Number(match[2]) }] : [];
+  });
+  if (!scores.length) return null;
+  const timeouts = typeof detail?.appointmentTimeouts === 'number' ? detail.appointmentTimeouts : null;
+  const rows: Array<[string, string | number]> = scores.map((item) => [`${item.label} 정답`, `${item.correct} / ${item.total}`]);
+  if (timeouts !== null) rows.push(['시간 초과', timeouts]);
+  const errors = scores.reduce((sum, item) => sum + item.total - item.correct, 0);
+  const lowest = Math.min(...scores.map((item) => item.correct / item.total));
+  const weakest = scores.filter((item) => item.correct / item.total === lowest).map((item) => item.label);
+  const notes: string[] = [];
+  if (errors === 0) notes.push('틀린 문항이 없습니다.');
+  else {
+    if (weakest.length < scores.length) notes.push(`가장 많이 놓친 유형은 ${weakest.join(', ')}입니다. 연습 설정에서 ‘이것만 연습’을 누르면 그 유형만 다시 풀 수 있습니다.`);
+    if (timeouts !== null && timeouts * 2 >= errors) notes.push(`틀린 ${errors}문항 중 ${timeouts}문항은 시간 초과입니다. 한 사람 제시시간을 늘려 연습한 뒤 조금씩 줄여 보세요.`);
+    if (!notes.length) notes.push('문항별 복습에서 어느 사람의 정보를 놓쳤는지 확인해 보세요.');
+  }
+  return { rows, note: notes.join(' ') };
+}
 
 const BUS_NUMBERS = ['1', '5', '9', '12', '19', '25', '48', '57', '61', '73', '81', '87', '104', '208', '316', '427', '530', '642', '791', '905'];
 
@@ -90,13 +152,22 @@ function uniqueCommon(values: string[][]) {
   return values[0].filter((value) => values.slice(1).every((items) => items.includes(value)));
 }
 
-function buildCommonPeople(domain: readonly string[], answer: string, itemCount: number, random: () => number) {
+function buildCommonPeople(domain: readonly string[], answer: string, itemCount: number, needsThirdPerson: boolean, random: () => number) {
   const decoys = domain.filter((value) => value !== answer);
-  for (let attempt = 0; attempt < 200; attempt += 1) {
+  for (let attempt = 0; attempt < 400; attempt += 1) {
     const people = Array.from({ length: 3 }, () => shuffled(decoys, random).slice(0, itemCount - 1).concat(answer));
+    // 첫 두 사람의 겹침이 둘 이상이면 셋째까지 봐야 답이 하나로 좁혀진다.
+    if (needsThirdPerson && uniqueCommon(people.slice(0, 2)).length < 2) continue;
     if (uniqueCommon(people).length === 1) return people.map((items) => shuffled(items, random));
   }
   throw new Error('유일한 교집합을 가진 약속 문항을 만들 수 없습니다.');
+}
+
+/** 두 사람에게 나온 메뉴, 한 사람에게 나온 메뉴 순으로 오답을 고르고 모자랄 때만 안 나온 메뉴를 쓴다. */
+function pickFoodDecoys(people: string[][], answer: string, count: number, random: () => number) {
+  const seenBy = (value: string) => people.filter((items) => items.includes(value)).length;
+  const candidates = shuffled(APPOINTMENT_FOODS.filter((value) => value !== answer), random);
+  return [2, 1, 0].flatMap((seenCount) => candidates.filter((value) => seenBy(value) === seenCount)).slice(0, count);
 }
 
 function buildCommonTrial(round: AppointmentRound, questionInRound: number, questionsInRound: number, answer: string, random: () => number): AppointmentTrial {
@@ -106,16 +177,14 @@ function buildCommonTrial(round: AppointmentRound, questionInRound: number, ques
   // The exact boundary is unpublished, so this trainer uses the second half.
   const harderFrom = Math.max(1, Math.ceil(questionsInRound / 2));
   const itemsPerPerson = questionInRound > harderFrom ? 4 : 3;
-  const people = buildCommonPeople(domain, answer, itemsPerPerson, random);
+  // 앞부분은 일부 문항만, 4개로 늘어난 뒤에는 모든 문항이 셋째 사람까지 확인해야 풀리게 한다(자체 훈련값).
+  const needsThirdPerson = random() < APPOINTMENT_EARLY_THIRD_PERSON_RATE || itemsPerPerson === 4;
+  const people = buildCommonPeople(domain, answer, itemsPerPerson, needsThirdPerson, random);
   let choices: string[];
   if (round.kind === 'day') choices = [...APPOINTMENT_WEEKDAYS];
   else if (round.kind === 'location') choices = [...APPOINTMENT_LOCATIONS];
-  else {
-    const shownDecoys = [...new Set(people.flat())].filter((value) => value !== answer);
-    const fallback = domain.filter((value) => value !== answer && !shownDecoys.includes(value));
-    choices = shuffled([answer, ...shuffled(shownDecoys, random).slice(0, 5), ...shuffled(fallback, random)], random).slice(0, 6);
-    if (!choices.includes(answer)) choices[0] = answer;
-  }
+  // 정답과 오답 5개를 먼저 확정한 뒤 한 번만 섞어야 정답 자리가 한쪽으로 쏠리지 않는다.
+  else choices = shuffled([answer, ...pickFoodDecoys(people, answer, 5, random)], random);
   return {
     kind: round.kind,
     round: round.number,
@@ -191,6 +260,7 @@ export function validateAppointmentTrial(trial: AppointmentTrial) {
     const unseenChoices = trial.choices.filter((value) => !trial.people.flat().includes(value));
     if (unseenChoices.length !== 1 || unseenChoices[0] !== trial.answer) errors.push('선택지 중 미탑승 버스가 하나가 아닙니다.');
   } else {
+    if (new Set(trial.choices).size !== trial.choices.length) errors.push('선택지에 같은 항목이 두 번 있습니다.');
     const common = uniqueCommon(trial.people);
     if (common.length !== 1 || common[0] !== trial.answer) errors.push('세 사람의 유일한 교집합과 정답이 다릅니다.');
   }
