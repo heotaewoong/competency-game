@@ -2275,7 +2275,9 @@ function RotationProcessPreview({ puzzle, sequence, frames, currentStep, playing
     const track = trackRef.current;
     const card = currentCardRef.current;
     if (!track || !card) return;
-    const left = card.offsetLeft - (track.clientWidth - card.offsetWidth) / 2;
+    // offsetLeft는 track이 기준이 아니라서 시작 칸이 밀려 보였다. 화면 위치 차이로 계산한다.
+    const cardLeft = card.getBoundingClientRect().left - track.getBoundingClientRect().left + track.scrollLeft;
+    const left = cardLeft - (track.clientWidth - card.offsetWidth) / 2;
     track.scrollTo({ left: Math.max(0, left) });
   }, [currentStep, sequence.length]);
 
