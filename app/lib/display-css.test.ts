@@ -126,6 +126,39 @@ test('고양이 판 크기는 남은 본문 높이를 넘지 않게 계산한다
   for (const rule of find('.mouse-board-pro').filter((item) => declaration(item.body, 'width'))) assert.match(declaration(rule.body, 'width')!, /cqh|dvh/, rule.media);
 });
 
+test('시간 제한 없는 고양이 연습의 안내문은 판 위 한 줄을 통째로 쓴다', () => {
+  // 안내문이 왼쪽 칸에 들어가면 판이 오른쪽으로 밀리고 다음 단계 버튼이 화면 밖으로 나간다.
+  assert.equal(declaration(find('.mouse-layout > .guided-pacing-note')[0].body, 'grid-column'), '1 / -1');
+  const chrome = Number.parseFloat(declaration(find('.mouse-layout:has(> .guided-pacing-note)')[0].body, '--mouse-chrome')!);
+  assert.ok(chrome >= 88 && chrome <= 100, `${chrome}px`); // 단계표 32 + 틈 12 + 안내문 32 + 틈 12
+});
+
+test('머리글의 글자 버튼은 글자를 줄여 보여 주는 화면에서만 44px로 고정한다', () => {
+  for (const rule of rules.filter((item) => /\.workspace-actions > (button|\.workspace-switch|\.workspace-report)$/.test(item.selector) && declaration(item.body, 'width'))) {
+    // 폭 620 이하, 높이 600 이하 규칙은 글자를 "게임", "신고"로 바꾼다.
+    for (const query of rule.media.replace('@media', '').split(',')) assert.match(query, /max-width: (?:[1-5]?\d?\d|6[01]\d|620)px|max-height: (?:[1-5]?\d\d|600)px/, `${rule.selector} ${rule.media}`);
+  }
+  assert.ok(find('.workspace-actions > button').some((rule) => !rule.media && declaration(rule.body, 'white-space') === 'nowrap'));
+});
+
+test('도형 회전 결과 상자는 비교 그림을 가리지 않는 높이로 줄인다', () => {
+  const pinned = find('.rotation-review', 'max-width: 900px').find((rule) => declaration(rule.body, 'position') === 'sticky')!;
+  assert.ok(pinned);
+  assert.equal(declaration(find('.rotation-review > header', 'max-width: 900px').at(-1)!.body, 'flex-direction'), 'row');
+  assert.equal(declaration(find('.rotation-answer-compare', 'max-width: 900px').at(-1)!.body, 'grid-template-columns'), '1fr 1fr');
+});
+
+test('약속 정하기 지도는 창 높이에서 나머지를 뺀 크기이고 칸은 44px 이상이다', () => {
+  const map = find('.location-choice-grid', 'min-height: 601px').at(-1)!;
+  const width = declaration(map.body, 'width')!;
+  assert.match(width, /dvh/);
+  const floor = Number(width.match(/max\((\d+)px/)![1]);
+  assert.ok((floor - 2 - 14 - 15) / 4 >= 44, `${floor}px`); // 테두리 2, 안쪽 여백 7×2, 틈 5×3
+  const chrome = (selector: string, media: string) => Number.parseFloat(find(selector, media).map((rule) => declaration(rule.body, '--map-chrome')).filter(Boolean)[0]!);
+  // 외울 때는 다음 친구 버튼까지 보여야 하니 고를 때보다 지도 밖 높이가 60px쯤 크다.
+  for (const media of ['@media (min-height: 601px)', 'max-height: 720px', '(max-width: 620px) and (min-height: 601px)']) assert.ok(chrome('.appointment-stimulus', media) - chrome('.appointment-question', media) >= 60, media);
+});
+
 test('사이트 정보는 역량검사 게임 연습임을 알리고 공식 서비스가 아님을 밝힌다', () => {
   const layout = readFileSync(new URL('../layout.tsx', import.meta.url), 'utf8');
   assert.match(layout, /siteTitle = '[^']*역량검사 게임 연습/);

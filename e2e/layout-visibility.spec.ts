@@ -62,7 +62,77 @@ for (const viewport of [{ width: 1366, height: 768 }, { width: 1366, height: 650
   });
 }
 
-for (const viewport of [{ width: 500, height: 800 }, { width: 390, height: 844 }, { width: 360, height: 640 }, { width: 1366, height: 650 }]) {
+for (const viewport of [{ width: 1366, height: 768 }, { width: 640, height: 900 }, { width: 500, height: 800 }, { width: 844, height: 390 }]) {
+  test(`${viewport.width}×${viewport.height}: 9개 게임 머리글 버튼 글자가 한 줄이고 머리글이 높아지지 않는다`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    await seed(page);
+    for (const game of games) {
+      const workspace = await startPractice(page, game.id);
+      const buttons = await workspace.locator('.workspace-actions > button').evaluateAll((items) => items.map((item) => {
+        const range = document.createRange();
+        range.selectNodeContents(item);
+        const lines = new Set([...range.getClientRects()].filter((rect) => rect.width > 0 && rect.height > 0).map((rect) => Math.round(rect.top))).size;
+        const box = item.getBoundingClientRect();
+        return { label: item.getAttribute('aria-label'), lines, width: box.width, height: box.height, overflow: item.scrollWidth - item.clientWidth };
+      }));
+      expect(buttons).toHaveLength(3);
+      for (const button of buttons) {
+        expect(button.lines, `${game.title} ${button.label}`).toBeLessThanOrEqual(1);
+        expect(button.height, `${game.title} ${button.label}`).toBeLessThanOrEqual(48);
+        expect(button.width, `${game.title} ${button.label}`).toBeGreaterThanOrEqual(43);
+        expect(button.overflow, `${game.title} ${button.label}`).toBeLessThanOrEqual(1);
+      }
+      expect((await workspace.locator('.workspace-head').boundingBox())!.height, game.title).toBeLessThanOrEqual(112);
+    }
+  });
+}
+
+test('1366×768 시간 제한 없는 고양이 연습: 판과 다음 단계 버튼이 함께 보인다', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await seed(page);
+  await page.addInitScript(() => localStorage.setItem('nineflow-practice-pacing-v1', JSON.stringify({ mouse: true })));
+  const workspace = await startPractice(page, 'mouse');
+  await expect(workspace.locator('.guided-pacing-note')).toBeVisible();
+  const board = await insideBody(workspace.locator('.mouse-board-pro'));
+  for (const side of ['above', 'below', 'left', 'right'] as const) expect(board[side], side).toBeLessThanOrEqual(1);
+  expect(board.width).toBeGreaterThanOrEqual(420);
+  await expect(workspace.locator('.accessible-next-action')).toBeInViewport({ ratio: 1 });
+  expect((await insideBody(workspace.locator('.accessible-next-action'))).below).toBeLessThanOrEqual(1);
+});
+
+for (const viewport of [{ width: 1366, height: 768 }, { width: 1366, height: 650 }, { width: 500, height: 700 }, { width: 390, height: 844 }]) {
+  test(`약속 정하기 위치 ${viewport.width}×${viewport.height}: 외울 때와 고를 때 지도 넷째 줄과 버튼이 다 보인다`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await seed(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('nineflow-practice-pacing-v1', JSON.stringify({ appointment: true }));
+      localStorage.setItem('nineflow-appointment-preferences-v1', JSON.stringify({ selectedRounds: ['location'] }));
+    });
+    const workspace = await startPractice(page, 'appointment');
+    await workspace.getByRole('button', { name: '이 라운드 시작' }).click();
+    const next = workspace.locator('.appointment-stimulus .single-action');
+    const fits = async (target: Locator, label: string) => {
+      const box = await insideBody(target);
+      for (const side of ['above', 'below', 'left', 'right'] as const) expect(box[side], `${label} ${side}`).toBeLessThanOrEqual(1);
+    };
+    await fits(workspace.locator('.location-memory'), '외우기 지도');
+    await fits(next, '다음 친구 버튼');
+    for (let person = 0; person < 3; person += 1) {
+      await expect(next).toHaveAttribute('aria-disabled', 'false');
+      await next.click();
+    }
+    const grid = workspace.locator('.location-choice-grid');
+    await expect(grid.locator('button')).toHaveCount(16);
+    await fits(grid, '고르기 지도');
+    for (const cell of await grid.locator('button').evaluateAll((items) => items.map((item) => { const box = item.getBoundingClientRect(); return { width: box.width, height: box.height }; }))) {
+      expect(cell.width).toBeGreaterThanOrEqual(44);
+      expect(Math.abs(cell.width - cell.height)).toBeLessThanOrEqual(1);
+    }
+  });
+}
+
+for (const viewport of [{ width: 500, height: 700 }, { width: 500, height: 800 }, { width: 390, height: 844 }, { width: 360, height: 640 }, { width: 1366, height: 650 }]) {
   test(`도형 회전하기 ${viewport.width}×${viewport.height}: 제출하면 결과와 다음 문제 버튼이 바로 보인다`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await seed(page);
@@ -73,6 +143,14 @@ for (const viewport of [{ width: 500, height: 800 }, { width: 390, height: 844 }
     await expect(next).toBeFocused();
     await expect(next).toBeInViewport({ ratio: 1 });
     await expect(workspace.locator('.rotation-review > header')).toBeInViewport({ ratio: 1 });
+    if (viewport.height >= 700) {
+      // 결과 상자가 시작·목표 그림을 덮으면 무엇이 틀렸는지 비교할 수 없다.
+      const covered = await workspace.evaluate((element) => {
+        const shapes = [...element.querySelectorAll('.rotation-comparison .rotation-shape-wrap')].map((item) => item.getBoundingClientRect());
+        return Math.max(...shapes.map((box) => box.bottom)) - element.querySelector('.rotation-review')!.getBoundingClientRect().top;
+      });
+      expect(covered).toBeLessThanOrEqual(1);
+    }
     await next.click();
     await expect(workspace.locator('.rotation-review')).toHaveCount(0);
   });
