@@ -266,6 +266,24 @@ test('마법약 누적 근거는 연습 힌트를 켠 사용자에게만 동일�
   await expect(liveResult).toContainText(/이번 재료는 .*결과 색을 예측하세요/);
 });
 
+// 원래는 힌트를 켜면 답하기 전에 누적 횟수를 보여 줬다. 채점 기준과 같은 숫자라
+// 답을 알려 주는 셈이어서, 이제는 답한 뒤에만 보여 준다.
+test('마법약 누적 근거 힌트는 답하기 전에 횟수를 숨기고 답한 뒤에만 보여 준다', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /마법약 만들기, 난이도 중, 설정 열기/ }).click();
+  const stage = page.locator('section[data-game="potion"]');
+  await stage.getByRole('button', { name: /^설명·연습 시작/ }).click();
+
+  const workspace = page.locator('.game-workspace.game-potion');
+  await expect(workspace.locator('.potion-layout')).toBeVisible({ timeout: 10_000 });
+  const observation = workspace.locator('.potion-observation');
+  await expect(observation.locator('b')).toHaveText(['파랑 ?', '빨강 ?']);
+  await expect(observation.getByRole('status')).toHaveText('');
+  await workspace.locator('.potion-actions button.blue').click();
+  await expect(observation.locator('b')).toHaveText([/^파랑 [01]$/, /^빨강 [01]$/]);
+  await expect(observation.getByRole('status')).toHaveText(/이 조합은 지금까지 파랑 [01]회, 빨강 [01]회입니다/);
+});
+
 test('단계 표시와 라운드 칩은 모바일에서도 읽을 수 있는 크기와 대비 토큰을 사용한다', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await seedPracticeConfig(page);

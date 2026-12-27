@@ -92,7 +92,7 @@ export const ruleChecksByGame: Record<GameId, readonly [RuleCheckItem, RuleCheck
       prompt: '누적 관찰상 파랑이 더 많았지만 이번 결과가 빨강이면 반드시 판단 오류인가요?',
       choices: ['항상 오류다', '확률적 결과라 반드시 오류는 아니다', '다음부터 무조건 빨강을 고른다'],
       correctIndex: 1,
-      explanation: '결과는 확률적일 수 있습니다. 실제 색 적중과 누적 근거에 맞춘 판단을 따로 확인합니다.',
+      explanation: '결과는 확률적일 수 있습니다. 실제 색 적중과 누적 근거에 맞춘 판단을 따로 확인합니다. 조합별 확률은 시작할 때마다 새로 섞입니다.',
     },
   ],
   nback: [
@@ -117,7 +117,7 @@ export const ruleChecksByGame: Record<GameId, readonly [RuleCheckItem, RuleCheck
       prompt: '규칙 라운드에서 가장 먼저 해야 할 일은 무엇인가요?',
       choices: ['1부터 순서를 세우고 예외를 적용', '가장 큰 숫자부터 누르기', '점등된 버튼만 계속 누르기'],
       correctIndex: 0,
-      explanation: '기본 숫자 순서를 유지하면서 건너뛰기·두 번 누르기 같은 예외를 해당 숫자에 적용합니다.',
+      explanation: '기본 숫자 순서를 유지하면서 건너뛰기·두 번 누르기 같은 예외를 해당 숫자에 적용합니다. 이 앱에서는 한 번 틀리면 그 문제가 끝납니다.',
     },
     {
       id: 'number-layout',

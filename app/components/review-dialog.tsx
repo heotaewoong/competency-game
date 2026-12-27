@@ -284,7 +284,7 @@ export function ReviewDialog({ results, onClose, onPracticeGame, initialSessionI
   const selectedReviewSummary = selectedSession?.review?.summary;
   const visibleAttempts = useMemo(() => {
     const attempts = selectedSession?.review?.attempts ?? [];
-    return errorsOnly ? attempts.filter((attempt) => attempt.status !== 'correct' || attempt.errorCodes.length > 0) : attempts;
+    return errorsOnly ? attempts.filter((attempt) => attempt.scored !== false && (attempt.status !== 'correct' || attempt.errorCodes.length > 0)) : attempts;
   }, [errorsOnly, selectedSession]);
   const selectedAttempt = visibleAttempts.find((attempt) => attempt.id === selectedAttemptId) ?? visibleAttempts[0];
   const selectedSummaries = useMemo(() => aggregateReviewErrors(sessions, selectedGameId, selectedContext?.key), [selectedContext?.key, selectedGameId, sessions]);
