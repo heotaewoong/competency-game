@@ -145,8 +145,12 @@ export function summarizePotionDecisions(decisions: readonly PotionDecisionRecor
   };
 }
 
-export function potionCoach(input: { evidenceTrials: number; evidenceRate: number; timeouts: number; evidenceOpposed: number; weakOpposed: number }): { title: string; copy: string } | null {
-  const { evidenceTrials, evidenceRate, timeouts, evidenceOpposed, weakOpposed } = input;
+export function potionCoach(input: { evidenceTrials: number; evidenceRate: number; timeouts: number; evidenceOpposed: number; weakOpposed: number; totalTrials?: number }): { title: string; copy: string } | null {
+  const { evidenceTrials, evidenceRate, timeouts, evidenceOpposed, weakOpposed, totalTrials } = input;
+  if (totalTrials && timeouts >= totalTrials) return {
+    title: '시간 안에 고른 문제가 없었어요. 연습 모드에서 제한시간을 늘려 규칙부터 익혀 보세요.',
+    copy: '재료 조합만 먼저 확인하고, 떠오르는 누적 우세색을 바로 고르세요. 처음 보는 조합은 아무 색이나 골라도 괜찮습니다.',
+  };
   if (timeouts > evidenceOpposed) return {
     title: evidenceTrials > 0 && evidenceRate >= 85 ? '고른 문제는 근거대로 잘 판단했어요. 놓친 문제만 줄이면 됩니다.' : '시간 안에 고르지 못한 문제가 있었어요.',
     copy: '재료 조합만 먼저 확인하고, 떠오르는 누적 우세색을 바로 고르세요. 처음 보는 조합은 아무 색이나 골라도 괜찮습니다.',

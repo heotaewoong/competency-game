@@ -232,6 +232,8 @@ test('세부 요약은 반대 선택과 무응답을 나누고 전후반을 따�
 
 test('코칭은 무응답과 약한 근거의 반대 선택을 직전 결과 편향으로 단정하지 않는다', () => {
   assert.match(potionCoach({ evidenceTrials: 60, evidenceRate: 100, timeouts: 1, evidenceOpposed: 0, weakOpposed: 0 })!.title, /놓친 문제만/);
+  assert.match(potionCoach({ evidenceTrials: 61, evidenceRate: 0, timeouts: 84, evidenceOpposed: 0, weakOpposed: 0, totalTrials: 84 })!.title, /고른 문제가 없었어요/);
+  assert.match(potionCoach({ evidenceTrials: 61, evidenceRate: 10, timeouts: 80, evidenceOpposed: 1, weakOpposed: 0, totalTrials: 84 })!.title, /고르지 못한 문제가 있었어요/);
   assert.match(potionCoach({ evidenceTrials: 10, evidenceRate: 70, timeouts: 0, evidenceOpposed: 3, weakOpposed: 3 })!.title, /약할 때만/);
   assert.match(potionCoach({ evidenceTrials: 64, evidenceRate: 90, timeouts: 0, evidenceOpposed: 6, weakOpposed: 2 })!.title, /안정적으로/);
   assert.equal(potionCoach({ evidenceTrials: 64, evidenceRate: 60, timeouts: 0, evidenceOpposed: 25, weakOpposed: 5 }), null);
