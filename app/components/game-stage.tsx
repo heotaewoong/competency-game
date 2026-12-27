@@ -1898,12 +1898,14 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
     ['3번째 전 정확도', percentMetric(result.detail?.thirdAccuracy)],
     ['다름 판단 정확도', percentMetric(result.detail?.neitherAccuracy)],
   ] as Array<[string, string | number]>).filter(([, value]) => value !== '—') : [];
+  // 모리의 코칭은 약한 근거를 따로 세므로(예: 6번 + 1번) 합친 값 7 옆에 그 몫을 적는다.
+  const potionWeakOpposed = result.review?.summary.errorCounts['potion-weak-opposed'] ?? 0;
   const potionDetail = result.gameId === 'potion' ? [
     ['근거 정렬률', result.detail?.evidenceDecisionRate ?? '—'],
     ['근거 판정 가능 시행', `${result.detail?.evidenceTrials ?? 0} / ${result.detail?.totalTrials ?? trialCount}`],
     ['두 번 이상 차이 났을 때', `${result.detail?.strongEvidenceRate ?? '—'} (${result.detail?.strongEvidenceTrials ?? 0}회)`],
     ['전반 → 후반 정렬률', `${result.detail?.firstHalfEvidenceRate ?? '—'} → ${result.detail?.secondHalfEvidenceRate ?? '—'}`],
-    ['근거와 반대 선택', result.detail?.evidenceOpposed ?? 0],
+    ['근거와 반대 선택', `${result.detail?.evidenceOpposed ?? 0}${potionWeakOpposed > 0 ? ` (약한 근거 ${potionWeakOpposed})` : ''}`],
     ['시간 초과', result.detail?.timeouts ?? 0],
     ['실제 색 적중률(참고)', result.detail?.outcomeAccuracy ?? '—'],
     ['근거는 맞고 결과만 빗나감', result.detail?.stochasticMisses ?? 0],
@@ -1957,7 +1959,7 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
   const potionUsesEvidenceScore = result.gameId === 'potion' && result.detail?.scoringVersion === 'potion-evidence-v1';
   // 마법약은 가장 많이 나온 오류보다 근거의 세기에 따라 필요한 조언이 다르다.
   const potionCoaching = result.gameId === 'potion'
-    ? potionCoach({ evidenceTrials: potionEvidenceTrials, evidenceRate: potionEvidenceRate, timeouts: Number(result.detail?.timeouts ?? 0), evidenceOpposed: Number(result.detail?.evidenceOpposed ?? 0), weakOpposed: result.review?.summary.errorCounts['potion-weak-opposed'] ?? 0, totalTrials: Number(result.detail?.totalTrials ?? 0) })
+    ? potionCoach({ evidenceTrials: potionEvidenceTrials, evidenceRate: potionEvidenceRate, timeouts: Number(result.detail?.timeouts ?? 0), evidenceOpposed: Number(result.detail?.evidenceOpposed ?? 0), weakOpposed: potionWeakOpposed, totalTrials: Number(result.detail?.totalTrials ?? 0) })
     : null;
   const accuracyLabel = potionUsesEvidenceScore ? '근거 정렬률' : result.gameId === 'potion' ? '결과 적중률' : result.gameId === 'path' ? '첫 제출 최대득점률' : '정확도';
   const errorLabel = potionUsesEvidenceScore ? '근거 반대·무응답' : result.gameId === 'potion' ? '결과 미적중' : result.gameId === 'path' ? '첫 제출 최대득점 미달' : '오류';
