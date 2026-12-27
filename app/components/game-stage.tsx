@@ -74,10 +74,11 @@ import {
   type AppointmentTrial,
 } from '../lib/appointment-game';
 import { buildPathPuzzles, createPathSessionScore, finalizePathTrialScore, nextFenceValue, pathPuzzleMeta, simulatePath, type Fence, type PathFocus, type Side, type Vehicle } from '../lib/path-game';
-import { buildPotionTrials, evaluatePotionEvidenceDecision, POTION_INGREDIENTS, POTION_RECIPE_COMBOS, recordVisiblePotionOutcome, summarizePotionPerformance, type PotionComboSize } from '../lib/potion-game';
-import { buildNumberRounds, classifyNumberInputError, numberExpected, numberRoundPosition, type NumberFocus } from '../lib/number-game';
+import { buildPotionTrials, describePotionDecision, evaluatePotionEvidenceDecision, POTION_INGREDIENTS, POTION_RECIPE_COMBOS, potionCoach, potionRecipeExposure, recordVisiblePotionOutcome, summarizePotionDecisions, summarizePotionPerformance, type PotionComboSize, type PotionDecisionRecord } from '../lib/potion-game';
+import { buildNumberRounds, classifyNumberInputError, describeNumberError, numberExpected, numberParticle, numberRoundPosition, numberRuleSentence, summarizeNumberRounds, type NumberFocus, type NumberInputError, type NumberTimingAttempt } from '../lib/number-game';
 import {
   compactReviewPayload,
+  getReviewErrorMeta,
   hasReviewData,
   type GenericReviewAttempt,
   type RotationReviewAttempt,
@@ -134,9 +135,14 @@ const reviewAdvice: Record<GameId, string> = {
   path: '교차×1+평행×2로 B를 계산해 T와 비교하고, 복합판에서는 평행 경로부터 고정하세요.',
   potion: '직전 결과 하나보다 같은 조합의 누적 비율을 기준으로 판단하세요.',
   nback: '도형의 한 글자 이름을 소리 없이 갱신하며 2칸·3칸 큐를 분리하세요.',
-  number: '현재 숫자를 누르기 전에 다음 숫자 위치를 먼저 찾고 예외 규칙을 끝까지 유지하세요.',
+  number: '1라운드는 불이 들어온 칸을 확인하고 누르고, 2라운드는 다음 숫자 위치를 먼저 찾으면서 예외 규칙을 끝까지 유지하세요.',
   count: '글자 크기와 뜻을 읽지 말고 좌우의 밀도와 빈 공간 비율만 비교하세요.',
   mouse: '생쥐 위치와 고양이 위치를 같은 6×6 좌표로 겹쳐 보고, 판단과 확신을 분리하세요.',
+};
+// 이 앱이 정한 진행 규칙이라 시작 전에 미리 알려야 하는 내용만 적는다.
+const introRuleNotes: Partial<Record<GameId, string>> = {
+  potion: '조합별 확률은 이 앱이 정한 값이고, 시작할 때마다 새로 섞입니다. 지난번에 외운 답은 통하지 않습니다.',
+  number: '한 번 틀리면 그 문제가 끝나요. 틀린 문제는 0점이고 바로 다음 문제로 넘어갑니다. 이 앱이 정한 규칙이라 실제 검사와 다를 수 있습니다.',
 };
 const GLYPH_NAME_STORAGE_KEY = 'nineflow-glyph-mnemonics-v1';
 const PRACTICE_CONFIG_STORAGE_KEY = 'nineflow-practice-config-v1';
@@ -264,7 +270,7 @@ const practiceSpecs: Record<GameId, PracticeSpec> = {
   rotation: { quantityLabel:'문제 수', quantityMin:1, quantityMax:30, quantityStep:1, quantityDefault:10, paceLabel:'문제 제한', paceMin:15000, paceMax:90000, paceStep:5000, paceDefault:30000 },
   appointment: { quantityLabel:'라운드당 문항', quantityMin:1, quantityMax:8, quantityStep:1, quantityDefault:3, paceLabel:'한 사람 제시', paceMin:1500, paceMax:6000, paceStep:500, paceDefault:3000 },
   path: { quantityLabel:'문제 수', quantityMin:3, quantityMax:12, quantityStep:1, quantityDefault:3, paceLabel:'문제 제한', paceMin:30000, paceMax:120000, paceStep:10000, paceDefault:60000 },
-  potion: { quantityLabel:'시행 수', quantityMin:28, quantityMax:84, quantityStep:14, quantityDefault:42, paceLabel:'응답 제한', paceMin:3000, paceMax:12000, paceStep:1000, paceDefault:7000 },
+  potion: { quantityLabel:'시행 수', quantityMin:28, quantityMax:84, quantityStep:14, quantityDefault:84, paceLabel:'응답 제한', paceMin:3000, paceMax:12000, paceStep:1000, paceDefault:7000 },
   nback: { quantityLabel:'문제 수', quantityMin:1, quantityMax:100, quantityStep:1, quantityDefault:20, paceLabel:'문제 간격', paceMin:3000, paceMax:6000, paceStep:500, paceDefault:3000 },
   number: { quantityLabel:'문제 수', quantityMin:5, quantityMax:20, quantityStep:5, quantityDefault:10, paceLabel:'문제 제한', paceMin:10000, paceMax:60000, paceStep:5000, paceDefault:20000 },
   count: { quantityLabel:'문제 수', quantityMin:5, quantityMax:50, quantityStep:5, quantityDefault:15, paceLabel:'단어 제시', paceMin:500, paceMax:2500, paceStep:100, paceDefault:1000 },
@@ -279,6 +285,7 @@ const PRESENTATION_ADVANCE_LOCK_MS = 320;
 const ROUND_INPUT_SETTLE_MS = 320;
 const MOUSE_DECISION_TRANSITION_MS = 420;
 const PRACTICE_FEEDBACK_DWELL_MS = 1000;
+const NUMBER_PRACTICE_ERROR_HOLD_MS = 1800;
 
 function defaultPracticeConfig(gameId: GameId): PracticeConfig {
   const spec = practiceSpecs[gameId];
@@ -1079,7 +1086,7 @@ export function GameStage({ gameId, onClose, onSwitch, onSave, onComplete, onRea
       : {};
     const focusDetail: Record<string, string | number> = sessionMode === 'practice' && gameId in focusedPractice
       ? gameId === 'potion'
-        ? { practiceFocus: focusedPractice.potion.comboSize === 'all' ? '전체 14개 조합' : `재료 ${focusedPractice.potion.comboSize}개 조합`, evidenceHint: focusedPractice.potion.showEvidence ? '표시' : '숨김' }
+        ? { practiceFocus: focusedPractice.potion.comboSize === 'all' ? '전체 14개 조합' : `재료 ${focusedPractice.potion.comboSize}개 조합`, evidenceHint: focusedPractice.potion.showEvidence ? '답한 뒤 표시' : '숨김' }
         : { practiceFocus: focusedPractice[gameId as keyof Omit<FocusedPracticePreferences, 'potion'>] as string }
       : {};
     const rawNBackGroup = raw.detail?.nbackGroup;
@@ -1199,6 +1206,7 @@ export function GameStage({ gameId, onClose, onSwitch, onSave, onComplete, onRea
                   <section className="intro-rule" aria-labelledby={`${gameId}-task-goal`}>
                     <div className="intro-rule-head"><b id={`${gameId}-task-goal`}>과제 목표</b><span>공개 구조 기반</span></div>
                     <p>{game.rule}</p>
+                    {introRuleNotes[gameId] && <p className="intro-rule-note">{introRuleNotes[gameId]}</p>}
                     <dl className="intro-task-brief">
                       <div><dt>응답 방식</dt><dd>{game.input}</dd></div>
                       <div><dt>진행 순서</dt><dd>{game.rounds}</dd></div>
@@ -1219,6 +1227,7 @@ export function GameStage({ gameId, onClose, onSwitch, onSave, onComplete, onRea
                   {sessionMode === 'practice'
                     ? <>
                         <SessionSettings gameId={gameId} value={practiceConfig} onChange={savePracticeConfig} guidedPacing={guidedPacing} onGuidedPacingChange={saveGuidedPacing} />
+                        {gameId === 'potion' && <PotionExposureNote quantity={practiceConfig.quantity} comboSize={focusedPractice.potion.comboSize} />}
                         {gameId === 'appointment' && <AppointmentPracticeOptions value={appointmentPreferences} questionsPerRound={practiceConfig.quantity} onChange={saveAppointmentPreferences} />}
                         {gameId !== 'appointment' && <details className="advanced-settings practice-advanced-settings"><summary><span><b>세부 훈련 설정</b><small>유형·힌트·난이도를 더 정교하게 조절합니다</small></span><em>설정 열기</em></summary><div className="advanced-settings-content"><FocusedPracticeOptions gameId={gameId} value={focusedPractice} onChange={saveFocusedPractice} />{gameId === 'rotation' && <RotationPracticeOptions value={rotationPreferences} onChange={saveRotationPreferences} />}{gameId === 'nback' && <NBackPracticeOptions value={nbackPreferences} onChange={saveNBackPreferences} guidedPacing={guidedPacing} />}</div></details>}
                       </>
@@ -1284,6 +1293,11 @@ function ModeSelector({ mode, onChange }: { mode: SessionMode; onChange: (mode: 
       </div>
     </section>
   );
+}
+
+function PotionExposureNote({ quantity, comboSize }: { quantity: number; comboSize: PotionPracticePreferences['comboSize'] }) {
+  const { recipes, perRecipe, tooFew } = potionRecipeExposure(quantity, comboSize === 'all' ? [1, 2, 3] : [comboSize]);
+  return <p className="potion-exposure-note">지금 설정이면 조합 {recipes}개가 {perRecipe}번 정도씩 나옵니다.{tooFew ? ' 이 정도로는 직전 결과만 따라가도 점수가 높게 나와서 누적 비교 연습이 잘 안 됩니다. 시행 수를 늘리거나 세부 훈련 설정에서 재료 1개 조합을 골라 보세요.' : ''}</p>;
 }
 
 type FocusOption = { value: string; label: string; description: string };
@@ -1389,7 +1403,7 @@ function FocusedPracticeOptions({ gameId, value, onChange }: { gameId: GameId; v
         <section><b>평행 먼저</b><p><span>C1P1 · T5</span><span>C1P1 · T4</span></p></section>
         <footer><span>C=교차쌍 · P=평행쌍 · T=목표 울타리</span><a href="https://www.youtube.com/watch?v=UDYLBG__Jeg" target="_blank" rel="noreferrer">비공식 참고 영상 ↗</a></footer>
       </div></details>}
-      {gameId === 'potion' && <label className="focused-practice-toggle"><span><b>누적 근거 힌트</b><small>연습 중 같은 조합의 파랑·빨강 관찰 횟수를 표시합니다.</small></span><input type="checkbox" checked={value.potion.showEvidence} onChange={(event) => onChange({ ...value, potion: { ...value.potion, showEvidence: event.target.checked } })} /><i aria-hidden="true" /></label>}
+      {gameId === 'potion' && <label className="focused-practice-toggle"><span><b>누적 근거 힌트</b><small>답한 뒤에 같은 조합의 파랑·빨강 누적 횟수를 보여 줍니다. 답하기 전에는 보이지 않습니다.</small></span><input type="checkbox" checked={value.potion.showEvidence} onChange={(event) => onChange({ ...value, potion: { ...value.potion, showEvidence: event.target.checked } })} /><i aria-hidden="true" /></label>}
     </section>
   );
 }
@@ -1456,6 +1470,8 @@ function SimulationPreset({ gameId }: { gameId: GameId }) {
         <div><dt>{spec.quantityLabel}</dt><dd>{config.quantity} · {publicQuantityNote}</dd></div>
         {gameId === 'rps' && <div><dt>라운드별 분량</dt><dd>1R 10 → 2R 10 → 3R 10 · 독립값</dd></div>}
         {gameId === 'number' && <div><dt>라운드별 분량</dt><dd>1R 6 → 2R 6 · 독립값</dd></div>}
+        {gameId === 'number' && <div><dt>틀렸을 때</dt><dd>한 번 틀리면 그 문제 종료 · 독립값</dd></div>}
+        {gameId === 'potion' && <div><dt>조합별 확률</dt><dd>시작할 때마다 새로 섞임 · 독립값</dd></div>}
         <div><dt>{spec.paceLabel}</dt><dd>{formatPace(config.paceMs)}</dd></div>
         <div><dt>공개 진행 순서</dt><dd>{publicFlow}</dd></div>
         <div><dt>자료상 시간</dt><dd>{publicDuration}</dd></div>
@@ -1883,11 +1899,22 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
     ['다름 판단 정확도', percentMetric(result.detail?.neitherAccuracy)],
   ] as Array<[string, string | number]>).filter(([, value]) => value !== '—') : [];
   const potionDetail = result.gameId === 'potion' ? [
-    ['누적 근거 일치율', result.detail?.evidenceDecisionRate ?? '—'],
+    ['근거 정렬률', result.detail?.evidenceDecisionRate ?? '—'],
     ['근거 판정 가능 시행', `${result.detail?.evidenceTrials ?? 0} / ${result.detail?.totalTrials ?? trialCount}`],
+    ['두 번 이상 차이 났을 때', `${result.detail?.strongEvidenceRate ?? '—'} (${result.detail?.strongEvidenceTrials ?? 0}회)`],
+    ['전반 → 후반 정렬률', `${result.detail?.firstHalfEvidenceRate ?? '—'} → ${result.detail?.secondHalfEvidenceRate ?? '—'}`],
+    ['근거와 반대 선택', result.detail?.evidenceOpposed ?? 0],
+    ['시간 초과', result.detail?.timeouts ?? 0],
     ['실제 색 적중률(참고)', result.detail?.outcomeAccuracy ?? '—'],
     ['근거는 맞고 결과만 빗나감', result.detail?.stochasticMisses ?? 0],
-    ['시간 초과', result.detail?.timeouts ?? 0],
+  ] : [];
+  const millisecondMetric = (value: unknown) => typeof value === 'number' ? `${value}ms` : '—';
+  const numberFlashTotal = result.gameId === 'number' && typeof result.detail?.flashTotal === 'number' ? result.detail.flashTotal : 0;
+  const numberRulesTotal = result.gameId === 'number' && typeof result.detail?.rulesTotal === 'number' ? result.detail.rulesTotal : 0;
+  const numberDetail = result.gameId === 'number' ? [
+    ...(numberFlashTotal > 0 ? [['1R 정답', `${result.detail?.flashCorrect ?? 0} / ${numberFlashTotal}`], ['1R 일관성', percentMetric(result.detail?.flashStability)]] : []),
+    ...(numberRulesTotal > 0 ? [['2R 정답', `${result.detail?.rulesCorrect ?? 0} / ${numberRulesTotal}`], ['2R 일관성', percentMetric(result.detail?.rulesStability)], ['2R 한 번 누르는 시간', millisecondMetric(result.detail?.rulesPerPressMs)]] : []),
+    ['입력 방식', result.detail?.numberInput ?? '—'],
   ] : [];
   const pathDetail = result.gameId === 'path' ? [
     ['경로 연결 완료', `${result.detail?.functionalCompleted ?? 0} / ${trialCount}`],
@@ -1906,10 +1933,16 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
   const potionEvidenceTrials = typeof result.detail?.evidenceTrials === 'number' ? result.detail.evidenceTrials : 0;
   const potionEvidenceRate = typeof result.detail?.evidenceDecisionRate === 'string' ? Number.parseInt(result.detail.evidenceDecisionRate, 10) : 0;
   const potionUsesEvidenceScore = result.gameId === 'potion' && result.detail?.scoringVersion === 'potion-evidence-v1';
+  // 숫자 누르기는 오류 종류마다, 마법약은 근거의 세기마다 필요한 조언이 다르다.
+  const topNumberError = result.gameId === 'number' ? Object.entries(result.review?.summary.errorCounts ?? {}).sort((left, right) => right[1] - left[1])[0]?.[0] : undefined;
+  const gameCoach = result.gameId === 'potion'
+    ? potionCoach({ evidenceTrials: potionEvidenceTrials, evidenceRate: potionEvidenceRate, timeouts: Number(result.detail?.timeouts ?? 0), evidenceOpposed: Number(result.detail?.evidenceOpposed ?? 0), weakOpposed: result.review?.summary.errorCounts['potion-weak-opposed'] ?? 0 })
+    : null;
+  const gameReviewAdvice = gameCoach?.copy ?? (topNumberError ? getReviewErrorMeta('number', topNumberError).tip : reviewAdvice[result.gameId]);
   const accuracyLabel = potionUsesEvidenceScore ? '근거 정렬률' : result.gameId === 'potion' ? '결과 적중률' : result.gameId === 'path' ? '첫 제출 최대득점률' : '정확도';
   const errorLabel = potionUsesEvidenceScore ? '근거 반대·무응답' : result.gameId === 'potion' ? '결과 미적중' : result.gameId === 'path' ? '최대득점 미달' : '오류';
   const responseTimeLabel = result.gameId === 'path' ? '경로 연결 중앙시간' : '중앙 반응';
-  const coachTitle = hasActionableReview
+  const coachTitle = gameCoach?.title ?? (hasActionableReview
     ? '틀린 이유가 보였어요. 지금 복습하면 더 빨리 익숙해집니다.'
     : result.gameId === 'potion' && potionEvidenceTrials === 0
       ? '아직 비교할 누적 근거가 적습니다. 관찰을 더 쌓아 보세요.'
@@ -1917,9 +1950,9 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
         ? '실제 색과 별개로, 누적 근거에 맞춰 안정적으로 판단했습니다.'
     : result.accuracy >= 85
       ? '흐름을 안정적으로 마쳤어요. 같은 감각을 한 번 더 이어가 보세요.'
-      : '한 세션을 끝낸 것부터 좋은 출발이에요. 다음에는 한 가지 기준만 더 선명하게 잡아보세요.';
-  const coachCopy = hasActionableReview
-    ? reviewAdvice[result.gameId]
+      : '한 세션을 끝낸 것부터 좋은 출발이에요. 다음에는 한 가지 기준만 더 선명하게 잡아보세요.');
+  const coachCopy = gameCoach || hasActionableReview
+    ? gameReviewAdvice
     : result.gameId === 'potion'
       ? '확률적 결과 적중률보다 같은 조합의 누적 우세색과 판단이 일치했는지를 먼저 확인하세요.'
     : mode === 'practice'
@@ -1934,19 +1967,22 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
       </aside>
       <div className="result-metrics">
         <article><span>{accuracyLabel}</span><b>{potionUsesEvidenceScore && potionEvidenceTrials === 0 ? '—' : `${result.accuracy}%`}</b></article>
-        <article aria-describedby={result.medianRt > 0 ? 'result-time-note' : undefined}><span>{responseTimeLabel}</span><b>{result.medianRt ? `${result.medianRt}ms` : '—'}</b></article>
-        <article><span>일관성</span><b>{responseCount >= 2 ? `${result.stability}%` : '—'}</b></article>
+        {numberDetail.length > 0
+          ? <>{numberFlashTotal > 0 && <article aria-describedby={result.medianRt > 0 ? 'result-time-note' : undefined}><span>1R 중앙 반응</span><b>{millisecondMetric(result.detail?.flashMedianMs)}</b></article>}{numberRulesTotal > 0 && <article aria-describedby={result.medianRt > 0 ? 'result-time-note' : undefined}><span>2R 문항당 시간</span><b>{millisecondMetric(result.detail?.rulesMedianMs)}</b></article>}</>
+          : <><article aria-describedby={result.medianRt > 0 ? 'result-time-note' : undefined}><span>{responseTimeLabel}</span><b>{result.medianRt ? `${result.medianRt}ms` : '—'}</b></article>
+        <article><span>일관성</span><b>{responseCount >= 2 ? `${result.stability}%` : '—'}</b></article></>}
         <article><span>{errorLabel}</span><b>{result.errors}</b></article>
       </div>
       {result.medianRt > 0 && <aside id="result-time-note" className="result-time-note" aria-label="시간 기록 안내"><p>시간값은 응답·풀이 기록의 중앙값이며 전체 진행시간이 아닙니다. 기기·화면·입력 방식에 영향을 받으니 비슷한 환경에서 비교하세요. 기기 지연은 따로 보정하지 않습니다.</p></aside>}
       {rotationDetail.length > 0 && <aside className="rotation-result-detail" aria-label="도형 회전 상세 결과"><b>도형 회전 상세</b><dl>{rotationDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>조작 효율은 정답 문제의 최소 단계 수를 회전·반전·지움·초기화에 실제 사용한 조작 수로 나눈 연습 지표입니다.</p></aside>}
       {nbackDetail.length > 0 && <aside className="rotation-result-detail nback-result-detail" aria-label="도형 순서 상세 결과"><b>도형 순서 상세</b><dl>{nbackDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>정확도는 선택한 기억 간격과 응답 유형별 채점 문항을 기준으로 계산합니다.</p></aside>}
-      {potionDetail.length > 0 && <aside className="rotation-result-detail potion-result-detail" aria-label="마법약 판단 상세 결과"><b>판단 품질과 실제 결과를 분리했습니다</b><dl>{potionDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>낮은 확률의 결과가 나온 것은 판단 오류가 아닙니다. 복습에서는 선택 당시 누적 관찰과 일치했는지를 따로 확인합니다.</p></aside>}
+      {potionDetail.length > 0 && <aside className="rotation-result-detail potion-result-detail" aria-label="마법약 판단 상세 결과"><b>판단 품질과 실제 결과를 분리했습니다</b><dl>{potionDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>근거 정렬률은 같은 조합에서 그때까지 더 많이 나온 색을 고른 비율입니다. 아무렇게나 찍으면 50% 안팎입니다. 결과가 확률로 정해지니 근거대로 잘 골라도 실제 색 적중률은 평균 60%를 넘기 어렵고, 빗나간 결과는 판단 오류가 아닙니다.</p></aside>}
+      {numberDetail.length > 0 && <aside className="rotation-result-detail" aria-label="숫자 누르기 상세 결과"><b>라운드별로 나눠 봤습니다</b><dl>{numberDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>시간과 일관성은 맞힌 문제만으로 계산합니다. 1R은 한 번, 2R은 열 번 누르니 두 라운드 시간을 서로 비교하지는 마세요.</p></aside>}
       {pathDetail.length > 0 && <aside className="rotation-result-detail path-result-detail" aria-label="길 만들기 상세 결과"><b>첫 제출과 최종 해결을 분리했습니다</b><dl>{pathDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>첫 제출 최대득점률은 첫 확인에서 모든 차량이 도착하고 목표 울타리 수도 맞은 문제만 계산합니다. 연습에서 고쳐 푼 문제는 경로 연결 완료와 수정 후 최대득점에 따로 남깁니다.</p></aside>}
       {mouseDetail.length > 0 && <aside className="rotation-result-detail mouse-result-detail" aria-label="고양이 술래잡기 상세 결과"><b>판단과 확신을 함께 확인하세요</b><dl>{mouseDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>확신도가 높은 것 자체는 점수가 아닙니다. 고확신 오답이 있다면 복습에서 해당 위치 판단을 먼저 확인하세요.</p></aside>}
       {visibilityPauses > 0 && <aside className="result-storage-notice result-comparison-notice" role="status"><b>탭 이탈 {visibilityPauses}회 · 참고용 기록</b><p>다른 탭에 있던 시간은 제외했으며, 공정한 비교를 위해 이 결과는 동일 설정 최고 기록 계산에 포함하지 않습니다.</p></aside>}
       {storageNotice && <aside className="result-storage-notice" role="status"><b>기록 저장 안내</b><p>{storageNotice}</p></aside>}
-      {hasActionableReview && <aside className="result-review"><b>이번 세션 복습 포인트</b><p>{reviewAdvice[result.gameId]}</p></aside>}
+      {hasActionableReview && <aside className="result-review"><b>이번 세션 복습 포인트</b><p>{gameReviewAdvice}</p></aside>}
       <div className="result-actions"><button onClick={onRestart}>{mode === 'practice' ? '다시 연습' : '실전형으로 다시 하기'}</button>{mode === 'practice' && <button type="button" className="result-guide" onClick={onOpenSimulationSettings}>실전형 설정 확인</button>}{hasReview && <button className="result-review-button" onClick={(event) => onReview(event.currentTarget)}>문항별 복습</button>}<button className="result-guide" onClick={onOpenGuide}>공략 복습</button><button className="stage-start" onClick={onClose}>게임 목록 <span>→</span></button></div>
       <small>개인 연습 기록이며 실제 역량검사 점수나 채용 결과가 아닙니다.</small>
     </section>
@@ -3230,6 +3266,7 @@ function PotionGame({ onFinish, onClose, config }: GameProps & { config: Practic
   const responseClock = useActiveElapsedClock();
   const resolvedRef = useRef(false);
   const evidenceScoreRef = useRef({ aligned: 0, total: 0, stochasticMisses: 0, timeouts: 0, evidenceTimeouts: 0 });
+  const decisionsRef = useRef<PotionDecisionRecord[]>([]);
   const reviewAttemptsRef = useRef<GenericReviewAttempt[]>([]);
   const firstChoiceRef = useRef<HTMLButtonElement>(null);
   const schedule = useManagedTimeout();
@@ -3272,18 +3309,12 @@ function PotionGame({ onFinish, onClose, config }: GameProps & { config: Practic
       if (evidenceDecision.evidenceTimeout) evidenceScoreRef.current.evidenceTimeouts += 1;
     }
     if (prediction === null) evidenceScoreRef.current.timeouts += 1;
+    decisionsRef.current.push({ strength: evidenceDecision.strength, aligned: evidenceAligned === true });
+    const weakEvidence = evidenceDecision.strength === 'weak';
     const status = prediction === null ? 'error' : evidenceAligned === null ? 'neutral' : evidenceAligned ? 'correct' : 'error';
-    const errorCodes = prediction === null ? ['timeout'] : evidenceAligned === false ? ['potion-evidence-opposed'] : [];
+    const errorCodes = prediction === null ? ['timeout'] : evidenceAligned === false ? [weakEvidence ? 'potion-weak-opposed' : 'potion-evidence-opposed'] : [];
     const observedText = `파랑 ${observed.blue}회 · 빨강 ${observed.red}회`;
-    const explanation = prediction === null
-      ? '응답 제한시간이 끝났지만 실제 제조색을 공개하고 다음 판단의 관찰값으로 기록했습니다.'
-      : evidencePreferred === null
-        ? `선택 당시 ${observedText}로 우세색을 정할 근거가 없었습니다. 이번 결과는 다음 판단의 근거가 됩니다.`
-        : evidenceAligned && ok
-          ? `누적 우세색과 실제 결과가 모두 ${evidencePreferred === 'blue' ? '파랑' : '빨강'}이었습니다.`
-          : evidenceAligned
-            ? `누적 근거에는 맞는 선택이었지만 이번 실제 결과는 반대였습니다. 판단 오류가 아닌 확률적 미적중입니다.`
-            : `선택 당시 누적 우세색은 ${evidencePreferred === 'blue' ? '파랑' : '빨강'}이었지만 반대색을 선택했습니다.`;
+    const explanation = describePotionDecision(observed, prediction, trial.outcome);
     reviewAttemptsRef.current.push(genericReviewAttempt({
       ...(evidenceAligned === null && prediction !== null ? { scored: false as const } : {}),
       index: round,
@@ -3291,11 +3322,11 @@ function PotionGame({ onFinish, onClose, config }: GameProps & { config: Practic
       errorCodes,
       title: `${round + 1}번 · 레시피 ${trial.recipe + 1}`,
       prompt: `재료 ${trial.combo.map((index) => String.fromCharCode(65 + index)).join('+')} · 이전 관찰 ${observedText}`,
-      expected: evidencePreferred === null ? '누적 근거 없음' : `근거상 ${evidencePreferred === 'blue' ? '파란 약' : '빨간 약'}`,
+      expected: evidencePreferred === null ? '누적 근거 없음' : `${weakEvidence ? '약한 근거상' : '근거상'} ${evidencePreferred === 'blue' ? '파란 약' : '빨간 약'}`,
       selected: prediction === null ? '응답 없음' : prediction === 'blue' ? '파란 약' : '빨간 약',
       explanation,
       rtMs: rt,
-      facts: { 실제결과: trial.outcome === 'blue' ? '파란 약' : '빨간 약', 결과적중: ok, 근거정렬: evidenceAligned === null ? '판정 보류' : evidenceAligned },
+      facts: { 실제결과: trial.outcome === 'blue' ? '파란 약' : '빨간 약', 결과적중: ok, 근거세기: evidenceDecision.strength === 'none' ? '없음' : weakEvidence ? '약함' : '뚜렷함', 근거정렬: evidenceDecision.evidenceTimeout ? '무응답(점수에서 0점)' : evidenceAligned === null ? '판정 보류' : evidenceAligned },
     }));
     setCorrect(nextCorrect); setErrors(nextErrors); setRts(nextRts); setHistory(nextHistory);
     setFeedback(`${prediction === null ? '시간 초과' : ok ? '예측 성공' : '예측 실패'} · 실제 결과: ${trial.outcome === 'blue' ? '파란 약' : '빨간 약'}`);
@@ -3305,7 +3336,7 @@ function PotionGame({ onFinish, onClose, config }: GameProps & { config: Practic
         const performance = summarizePotionPerformance({ evidenceAligned: evidenceScore.aligned, evidenceTotal: evidenceScore.total, outcomeHits: nextCorrect, trialCount: trials.length });
         onFinish(resultFor('potion', evidenceScore.aligned, evidenceScore.total, nextRts, performance.evidenceErrors + (evidenceScore.timeouts - evidenceScore.evidenceTimeouts), {
           scoringVersion: 'potion-evidence-v1',
-          probabilityProfile: 'seeded-session-v1',
+          probabilityProfile: 'seeded-session-v2',
           totalTrials: trials.length,
           outcomeHits: nextCorrect,
           outcomeMisses: performance.outcomeMisses,
@@ -3315,6 +3346,7 @@ function PotionGame({ onFinish, onClose, config }: GameProps & { config: Practic
           evidenceTrials: evidenceScore.total,
           timeouts: evidenceScore.timeouts,
           stochasticMisses: evidenceScore.stochasticMisses,
+          ...summarizePotionDecisions(decisionsRef.current, evidenceScore.evidenceTimeouts),
         }, compactReviewPayload('potion', reviewAttemptsRef.current)));
       }
       else {
@@ -3340,14 +3372,12 @@ function PotionGame({ onFinish, onClose, config }: GameProps & { config: Practic
   });
 
   const ingredientSummary = trial.combo.map((index) => POTION_INGREDIENTS[index].label).join(', ');
-  const statusMessage = mode === 'practice' && preferences.showEvidence
-    ? `이번 재료는 ${ingredientSummary}. 이 조합의 이전 관찰은 파랑 ${observed.blue}회, 빨강 ${observed.red}회입니다. 결과 색을 예측하세요.`
-    : `이번 재료는 ${ingredientSummary}. 결과 색을 예측하세요.`;
+  const statusMessage = `이번 재료는 ${ingredientSummary}. 결과 색을 예측하세요.`;
 
   return (
     <GameFrame gameId="potion" current={round + 1} total={trials.length} helper={`${recipeCount}개 독립 레시피의 결과를 갱신합니다. ←/1 파랑 · →/2 빨강`} simulationHelper="근거 해설 없이 진행 · 매 시행 성공·실패와 실제 제조색 공개" feedback={feedback} statusMessage={statusMessage} showFeedbackInSimulation onClose={onClose}>
       <div className="potion-layout">
-        {guidedPacing ? <p className="guided-pacing-note" role="status">시간 제한 없이 연습 중 · 누적 근거를 확인한 뒤 예측하세요</p> : <DeadlineBar key={round} duration={config.paceMs} label="응답 제한시간" active={!locked} />}
+        {guidedPacing ? <p className="guided-pacing-note" role="status">시간 제한 없이 연습 중 · 같은 조합의 지난 결과를 떠올린 뒤 예측하세요</p> : <DeadlineBar key={round} duration={config.paceMs} label="응답 제한시간" active={!locked} />}
         <div className="potion-workbench">
           <section className="potion-recipe-board" aria-labelledby="potion-recipe-title">
             <header><span>이번 레시피</span><b id="potion-recipe-title">밝은 재료만 사용합니다</b></header>
@@ -3376,7 +3406,7 @@ function PotionGame({ onFinish, onClose, config }: GameProps & { config: Practic
               : mode === 'practice' ? '선택하면 실제 색이 공개됩니다.' : '선택하면 성공·실패와 실제 제조색이 공개됩니다.'}</small>
           </section>
         </div>
-        <div className="potion-block-progress"><span>레시피 학습 블록</span><b>{(round % recipeCount) + 1} / {recipeCount}</b></div>{mode === 'practice' && preferences.showEvidence && <div className="potion-observation"><span>이 조합의 이전 실제 결과 · 연습 힌트</span><div><b className="blue">파랑 {observed.blue}</b><b className="red">빨강 {observed.red}</b></div></div>}
+        <div className="potion-block-progress"><span>레시피 학습 블록</span><b>{(round % recipeCount) + 1} / {recipeCount}</b></div>{mode === 'practice' && preferences.showEvidence && <div className="potion-observation"><span>{locked ? '이번까지 이 조합 결과' : '누적 횟수는 답한 뒤 표시'}</span><div aria-hidden="true"><b className="blue">파랑 {locked ? observed.blue : '?'}</b><b className="red">빨강 {locked ? observed.red : '?'}</b></div><span className="sr-only" role="status">{locked ? `이 조합은 지금까지 파랑 ${observed.blue}회, 빨강 ${observed.red}회입니다.` : ''}</span></div>}
         <h3>어떤 색의 약이 나올 가능성이 높을까요?</h3>
         <div className="potion-actions"><button ref={firstChoiceRef} className="blue" disabled={locked} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={(event) => { if (event.detail > 1) return; choose('blue'); }}><PotionFlask outcome="blue" compact /><span><b>파란 약</b><small>← · 1</small></span></button><button className="red" disabled={locked} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={(event) => { if (event.detail > 1) return; choose('red'); }}><PotionFlask outcome="red" compact /><span><b>빨간 약</b><small>→ · 2</small></span></button></div>
       </div>
@@ -3689,6 +3719,8 @@ function NumberGame({ onFinish, onClose, config }: GameProps & { config: Practic
   const responseClock = useActiveElapsedClock();
   const resolvedRef = useRef(false);
   const inputRef = useRef<number[]>([]);
+  const inputSourcesRef = useRef(new Set<'button' | 'key'>());
+  const timingRef = useRef<NumberTimingAttempt[]>([]);
   const reviewAttemptsRef = useRef<GenericReviewAttempt[]>([]);
   const boardRef = useRef<HTMLDivElement>(null);
   const transitionRef = useRef<HTMLElement>(null);
@@ -3698,7 +3730,7 @@ function NumberGame({ onFinish, onClose, config }: GameProps & { config: Practic
   const phaseName = roundConfig.mode === 'flash' ? '점등 숫자' : '예외 규칙';
   const expected = numberExpected(roundConfig);
 
-  function finishRound(success: boolean, message: string, errorCode: string | null = null, errorPosition = inputRef.current.length) {
+  function finishRound(success: boolean, errorCode: NumberInputError | 'timeout' | null = null, errorPosition = inputRef.current.length) {
     if (locked || resolvedRef.current) return;
     resolvedRef.current = true;
     setLocked(true);
@@ -3707,26 +3739,33 @@ function NumberGame({ onFinish, onClose, config }: GameProps & { config: Practic
     const nextErrors = errors + (success ? 0 : 1);
     const nextRts = errorCode === 'timeout' ? rts : [...rts, rt];
     const explanation = success ? roundConfig.mode === 'flash' ? '불이 들어온 숫자 하나를 정확히 선택했습니다.' : '예외 규칙을 포함한 전체 순서를 정확히 입력했습니다.'
-      : errorCode === 'timeout' ? `제한시간이 끝났습니다. 다음 입력은 ${expected[Math.min(errorPosition, expected.length - 1)] ?? '완료'}이었습니다.`
-      : errorCode === 'number-skip' ? '건너뛰기로 지정된 숫자를 선택했습니다.'
-      : errorCode === 'number-double-miss' ? '두 번 눌러야 하는 숫자의 두 번째 입력을 생략했습니다.'
-      : errorCode === 'number-extra' ? '두 번 누르기 규칙이 끝난 숫자를 한 번 더 선택했습니다.'
-      : `기대 순서 ${expected[Math.min(errorPosition, expected.length - 1)]} 대신 다른 숫자를 선택했습니다.`;
+      : describeNumberError(roundConfig, expected, errorPosition, errorCode ?? 'timeout', inputRef.current[errorPosition]);
+    const message = success ? '정답' : errorCode === 'timeout' ? `시간 초과 · ${explanation}` : `오답 · ${explanation} 이 문제는 여기서 끝납니다.`;
+    timingRef.current.push({ mode: roundConfig.mode, success, rtMs: rt, presses: expected.length });
     reviewAttemptsRef.current.push(genericReviewAttempt({
       index: attemptIndex,
       status: success ? 'correct' : 'error',
       errorCodes: errorCode ? [errorCode] : [],
       title: `${roundPosition.round}R ${roundPosition.index}번 · ${phaseName}`,
-      prompt: roundConfig.mode === 'flash' ? '불이 들어온 숫자 선택' : `건너뛰기 ${roundConfig.skip} · 두 번 ${roundConfig.double.join('·')}`,
+      prompt: roundConfig.mode === 'flash' ? '불이 들어온 숫자 선택' : `건너뛰기 ${roundConfig.skip} · 두 번 ${roundConfig.double.join(', ')}`,
       expected: expected.join(' → '),
       selected: inputRef.current.length ? inputRef.current.join(' → ') : '응답 없음',
       explanation,
       rtMs: rt,
-      facts: { 최초확인지점: Math.min(errorPosition + 1, expected.length), 전체정답수: expected.length },
+      facts: success ? { 전체입력수: expected.length } : { 맞게누른횟수: Math.min(errorPosition, expected.length), 전체입력수: expected.length },
     }));
     setPassed(nextPassed); setErrors(nextErrors); setRts(nextRts); setFeedback(message);
     schedule(() => {
-      if (attemptIndex === rounds.length - 1) onFinish(resultFor('number', nextPassed, rounds.length, nextRts, nextErrors, undefined, compactReviewPayload('number', reviewAttemptsRef.current)));
+      if (attemptIndex === rounds.length - 1) {
+        const { flash, rules } = summarizeNumberRounds(timingRef.current);
+        const sources = inputSourcesRef.current;
+        // medianRt·stability는 이전 기록과 같은 계산을 유지하고, 라운드별 값은 새 항목으로만 더한다.
+        onFinish(resultFor('number', nextPassed, rounds.length, nextRts, nextErrors, {
+          flashTotal: flash.total, flashCorrect: flash.correct, flashMedianMs: flash.medianMs ?? '—', flashStability: flash.stability ?? '—',
+          rulesTotal: rules.total, rulesCorrect: rules.correct, rulesMedianMs: rules.medianMs ?? '—', rulesStability: rules.stability ?? '—', rulesPerPressMs: rules.perPressMs ?? '—',
+          numberInput: sources.size === 2 ? '숫자 버튼과 숫자키' : sources.has('key') ? '숫자키(보조 입력)' : sources.has('button') ? '숫자 버튼' : '—',
+        }, compactReviewPayload('number', reviewAttemptsRef.current)));
+      }
       else {
         const nextIndex = attemptIndex + 1;
         const changesRound = rounds[nextIndex].mode !== roundConfig.mode;
@@ -3740,7 +3779,7 @@ function NumberGame({ onFinish, onClose, config }: GameProps & { config: Practic
           setTransitionCountdown(mode === 'simulation' ? 3 : null);
         } else setLocked(false);
       }
-    }, mode === 'practice' ? 750 : 360);
+    }, mode === 'practice' ? success ? 750 : NUMBER_PRACTICE_ERROR_HOLD_MS : 360);
   }
 
   function beginNextRound() {
@@ -3755,7 +3794,7 @@ function NumberGame({ onFinish, onClose, config }: GameProps & { config: Practic
     resolvedRef.current = false;
     responseClock.restart();
   }, [attemptIndex, locked, phaseTransition, responseClock]);
-  usePausableTimeout(() => finishRound(false, '시간 초과 · 다음 문제로 이동합니다.', 'timeout', inputRef.current.length), config.paceMs, !locked && !guidedPacing && !phaseTransition, attemptIndex);
+  usePausableTimeout(() => finishRound(false, 'timeout'), config.paceMs, !locked && !guidedPacing && !phaseTransition, attemptIndex);
   usePausableTimeout(beginNextRound, 3000, phaseTransition && mode === 'simulation', `number-round-transition-${attemptIndex}`);
   usePausableTimeout(() => {
     setTransitionCountdown((value) => value === null ? null : Math.max(1, value - 1));
@@ -3778,16 +3817,17 @@ function NumberGame({ onFinish, onClose, config }: GameProps & { config: Practic
     return () => window.cancelAnimationFrame(frame);
   }, [isPaused, mode, phaseTransition]);
 
-  function choose(value: number) {
+  function choose(value: number, source: 'button' | 'key') {
     if (isPaused || locked) return;
+    inputSourcesRef.current.add(source);
     const position = inputRef.current.length;
     inputRef.current = [...inputRef.current, value];
     if (value !== expected[position]) {
       const errorCode = classifyNumberInputError(roundConfig, expected, position, value);
-      finishRound(false, '순서 오류 · 이 문제는 여기서 종료됩니다.', errorCode, position); return;
+      finishRound(false, errorCode, position); return;
     }
     const next = position + 1;
-    if (next === expected.length) finishRound(true, '정답');
+    if (next === expected.length) finishRound(true);
     else setCursor(next);
   }
 
@@ -3795,7 +3835,7 @@ function NumberGame({ onFinish, onClose, config }: GameProps & { config: Practic
     const onKey = (event: KeyboardEvent) => {
       if (isPaused || event.repeat || shouldIgnoreGameShortcut(event) || !/^[1-9]$/.test(event.key)) return;
       event.preventDefault();
-      choose(Number(event.key));
+      choose(Number(event.key), 'key');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -3804,19 +3844,19 @@ function NumberGame({ onFinish, onClose, config }: GameProps & { config: Practic
   const displayedInputCount = locked && gameFeedbackSignal(feedback)?.tone === 'success' ? expected.length : cursor;
   const statusMessage = roundConfig.mode === 'flash'
     ? `${roundPosition.round}라운드 ${roundPosition.index}번째 문제. 현재 목표 숫자는 ${expected[cursor]}입니다.`
-    : `${roundPosition.round}라운드 ${roundPosition.index}번째 문제. ${roundConfig.skip}은 건너뛰고 ${roundConfig.double.join('과 ')}은 두 번 누릅니다. 현재 ${displayedInputCount}/${expected.length}개 입력했습니다.`;
+    : `${roundPosition.round}라운드 ${roundPosition.index}번째 문제. ${numberRuleSentence(roundConfig)} 현재 ${displayedInputCount}/${expected.length}개 입력했습니다.`;
   const phaseHelper = roundConfig.mode === 'flash'
     ? '배열이 바뀌면 불이 들어온 숫자 하나를 누릅니다.'
     : `건너뛰기 ${roundConfig.skip} · 두 번 누르기 ${roundConfig.double.join('·')}`;
   const roundBadge = focus === 'full' ? `ROUND ${roundPosition.round} / 2` : `ROUND ${roundPosition.round} 유형 집중`;
 
   return (
-    <GameFrame gameId="number" current={phaseTransition ? 0 : roundPosition.index} total={roundPosition.total} progressLabel={`${roundPosition.round}라운드 · ${phaseName}`} zeroLabel="전환 준비" helper={`ROUND ${roundPosition.round} · ${phaseHelper} 숫자키 1~9 사용 가능`} feedback={feedback} statusMessage={phaseTransition ? `2라운드 전환 준비. ${phaseHelper}` : statusMessage} onClose={onClose}>
+    <GameFrame gameId="number" current={phaseTransition ? 0 : roundPosition.index} total={roundPosition.total} progressLabel={`${roundPosition.round}라운드 · ${phaseName}`} zeroLabel="전환 준비" helper={`ROUND ${roundPosition.round} · ${phaseHelper} 숫자키 1~9는 보조 입력(공개 안내는 마우스 기준)`} feedback={feedback} statusMessage={phaseTransition ? `2라운드 전환 준비. ${phaseHelper}` : statusMessage} onClose={onClose}>
       {phaseTransition ? (
         <section ref={transitionRef} className="number-round-transition" role="region" tabIndex={-1} aria-labelledby="number-round-transition-title">
           <span>ROUND 2 / 2</span>
           <h3 id="number-round-transition-title">이제 예외 규칙을 적용합니다</h3>
-          <p><b>{roundConfig.skip}</b>은 건너뛰고, <b>{roundConfig.double.join(' · ')}</b>은 두 번 누르세요.</p>
+          <p><b>{roundConfig.skip}</b>{numberParticle(roundConfig.skip ?? 0, '은', '는')} 건너뛰고, <b>{roundConfig.double.join(' · ')}</b>{numberParticle(roundConfig.double.at(-1) ?? 0, '은', '는')} 두 번 누르세요.</p>
           {mode === 'practice'
             ? <button type="button" className="single-action" onClick={beginNextRound}>2라운드 시작 <i>→</i></button>
             : <div className="number-transition-countdown" role="timer" aria-label={`${transitionCountdown ?? 0}초 뒤 2라운드 시작`}><b>{transitionCountdown}</b><small>초 뒤 자동 시작</small></div>}
@@ -3827,7 +3867,7 @@ function NumberGame({ onFinish, onClose, config }: GameProps & { config: Practic
           {guidedPacing ? <p className="guided-pacing-note" role="status">시간 제한 없이 연습 중 · 규칙을 확인한 뒤 순서대로 누르세요</p> : <DeadlineBar key={attemptIndex} duration={config.paceMs} label="문제 제한시간" active={!locked} />}
           <div className="number-rule">{roundConfig.mode === 'flash' ? <span className="basic">불이 들어온 숫자를 누르세요</span> : <><span>건너뛰기 <b>{roundConfig.skip}</b></span><span>두 번 누르기 <b>{roundConfig.double.join(' · ')}</b></span></>}<em>입력 {displayedInputCount} / {expected.length}</em></div>
           {roundConfig.mode === 'flash' && <p className="sr-only" aria-live="polite" aria-atomic="true">현재 목표 숫자 {expected[cursor]}</p>}
-          <div ref={boardRef} className="number-board-pro" tabIndex={-1} aria-label="1부터 9까지의 숫자 입력판">{roundConfig.board.map((value) => { const currentTarget = roundConfig.mode === 'flash' && value === expected[cursor]; return <button className={currentTarget ? 'target' : ''} aria-current={currentTarget ? 'step' : undefined} aria-label={currentTarget ? `${value}, 현재 목표` : String(value)} disabled={locked} key={value} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={() => choose(value)}>{value}</button>; })}</div>
+          <div ref={boardRef} className="number-board-pro" tabIndex={-1} aria-label="1부터 9까지의 숫자 입력판">{roundConfig.board.map((value) => { const currentTarget = roundConfig.mode === 'flash' && value === expected[cursor]; return <button className={currentTarget ? 'target' : ''} aria-current={currentTarget ? 'step' : undefined} aria-label={currentTarget ? `${value}, 현재 목표` : String(value)} disabled={locked} key={value} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={() => choose(value, 'button')}>{value}</button>; })}</div>
         </div>
       )}
     </GameFrame>

@@ -129,7 +129,8 @@ export const reviewErrorCatalog: Record<GameId, Record<string, ReviewErrorMeta>>
   },
   potion: {
     'potion-evidence-opposed': { label: '누적 근거와 반대 선택', tip: '직전 결과가 아니라 같은 조합의 파랑·빨강 누적 횟수를 비교하세요.' },
-    timeout: { label: '시간 초과', tip: '14개 조합을 각각 독립된 장부로 생각하고, 현재 조합의 누적 결과만 확인하세요.' },
+    'potion-weak-opposed': { label: '약한 근거와 반대 선택', tip: '한 번만 봤거나 한 번 차이일 때는 근거가 약합니다. 큰 실수로 보지 말고, 같은 조합을 더 본 뒤 두 번 이상 차이 나는 색을 따라가세요.' },
+    timeout: { label: '시간 초과', tip: '조합마다 장부를 따로 쓴다고 생각하고, 지금 나온 조합의 누적 결과만 떠올리세요.' },
   },
   nback: {
     'nback-miss': { label: '일치 도형 놓침', tip: '2번째 전·3번째 전 기억 칸을 분리하고 매 문제 한 칸씩만 갱신하세요.' },
@@ -138,11 +139,12 @@ export const reviewErrorCatalog: Record<GameId, Record<string, ReviewErrorMeta>>
     timeout: { label: '응답 누락', tip: '한 글자 암기명을 사용하고, 정답을 오래 검산하기보다 큐를 계속 갱신하세요.' },
   },
   number: {
+    'number-flash-miss': { label: '점등 칸 오클릭', tip: '1라운드에는 순서가 없습니다. 불이 들어온 칸을 눈으로 확인한 다음 그 칸만 누르세요.' },
     'number-skip': { label: '건너뛸 숫자 선택', tip: '시작 전에 건너뛰기 규칙을 한 문장으로 고정하세요.' },
     'number-double-miss': { label: '두 번 누르기 부족', tip: '두 번 숫자에서는 목표를 유지한 채 두 번째 입력까지 끝낸 뒤 이동하세요.' },
     'number-extra': { label: '두 번 누르기 초과', tip: '예외 입력이 끝나면 즉시 다음 숫자로 복귀하세요.' },
     'number-order': { label: '숫자 순서 불일치', tip: '손이 현재 숫자를 누를 때 눈은 다음 숫자 위치를 먼저 찾으세요.' },
-    timeout: { label: '시간 초과', tip: '정확한 순서를 유지한 채 제한시간을 단계적으로 줄이세요.' },
+    timeout: { label: '시간 초과', tip: '연습에서 제한시간을 넉넉히 두고 정확한 순서부터 익힌 다음, 시간을 조금씩 줄이세요.' },
   },
   count: {
     'count-side': { label: '더 적은 쪽 선택', tip: '단어를 읽지 말고 빈 공간과 밀도를 비교하고, 차이가 작으면 구역별로 세세요.' },
