@@ -111,7 +111,8 @@ test('게임별 무점수 규칙 예제는 오답 재시도 뒤 정답 2/2일 �
   await expect(check).toContainText('정답은 2번입니다.');
   await check.getByRole('button', { name: /다음 예제/ }).click();
   await expect(check.locator('legend')).toBeFocused();
-  await check.getByRole('button', { name: /입력 → 관점 확인 → 수정/ }).click();
+  // 두 번째 예제는 순서를 묻던 문항에서 '나는 바위, 상대가 물음표' 실제 판단으로 바뀌었다.
+  await check.getByRole('button', { name: /보$/ }).click();
   await expect(check).toContainText('정답은 1번입니다.');
   const retry = check.getByRole('button', { name: /해설 확인 후 다시 풀기 · 0\/2/ });
   await expect(retry).toBeVisible();
@@ -126,7 +127,7 @@ test('게임별 무점수 규칙 예제는 오답 재시도 뒤 정답 2/2일 �
   await expect(check).toContainText('핵심을 정확히 이해했습니다.');
   await check.getByRole('button', { name: /다음 예제/ }).click();
   await expect(check.locator('legend')).toBeFocused();
-  await check.getByRole('button', { name: /관점 확인 → 관계 판단 → 입력/ }).click();
+  await check.getByRole('button', { name: /가위$/ }).click();
   await check.getByRole('button', { name: /확인 완료 · 2\/2/ }).click();
   await expect(stage.getByText('무점수 규칙 확인 완료', { exact: true })).toBeVisible();
   await expect(stage.getByRole('button', { name: '다시 확인' })).toBeFocused();

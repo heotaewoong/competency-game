@@ -113,8 +113,8 @@ export const reviewErrorCatalog: Record<GameId, Record<string, ReviewErrorMeta>>
     timeout: { label: '시간 초과', tip: '연습 모드에서 과정 미리보기를 켜고 같은 유형을 더 긴 제한시간으로 다시 풀어 보세요.' },
   },
   rps: {
-    'rps-tie': { label: '비기는 패 선택', tip: '물음표가 누구의 패인지 먼저 정한 뒤 승리 관계를 한 번만 이동하세요.' },
-    'rps-loss': { label: '지는 관계 선택', tip: '가위→보→바위→가위의 승리 고리를 한 방향으로 고정하세요.' },
+    'rps-tie': { label: '비기는 패 선택', tip: '보이는 패를 그대로 따라 눌렀습니다. 같은 패는 비기니, 내가 이기는 관계로 한 번 바꿔서 고르세요.' },
+    'rps-loss': { label: '지는 관계 선택', tip: '물음표 위치를 거꾸로 봤을 가능성이 큽니다. 내 패인지 상대 패인지 먼저 확인하세요. 맞게 봤다면 가위는 보, 보는 바위, 바위는 가위를 이긴다는 순서를 다시 확인하세요.' },
     timeout: { label: '시간 초과', tip: '내 패 찾기와 상대 패 찾기를 분리해 충분히 익힌 뒤 혼합 속도를 올리세요.' },
   },
   appointment: {

@@ -31,10 +31,29 @@ function shuffled<T>(items: readonly T[], random: () => number) {
   return result;
 }
 
-function balancedSequence<T>(items: readonly T[], length: number, random: () => number) {
-  const result: T[] = [];
-  while (result.length < length) result.push(...shuffled(items, random));
-  return result.slice(0, length);
+// 같은 조건이 이만큼까지는 이어질 수 있다. 더 짧게 막으면 다음 문제가 읽힌다.
+export const RPS_MAX_HAND_RUN = 3;
+export const RPS_MAX_PERSPECTIVE_RUN = 4;
+
+function longestRun<T>(items: readonly T[]) {
+  let longest = 0;
+  let run = 0;
+  items.forEach((item, index) => {
+    run = index > 0 && item === items[index - 1] ? run + 1 : 1;
+    longest = Math.max(longest, run);
+  });
+  return longest;
+}
+
+// 라운드 전체의 개수만 맞추고 통째로 섞는다. 두세 개씩 끊어 섞으면
+// 묶음의 마지막 문제가 앞 문제로 정해지기 때문이다.
+function balancedSequence<T>(items: readonly T[], length: number, random: () => number, maxRun: number) {
+  // 나누어떨어지지 않을 때 하나 더 나오는 항목도 매번 새로 정한다.
+  const order = shuffled(items, random);
+  const pool = Array.from({ length }, (_, index) => order[index % order.length]);
+  let result = shuffled(pool, random);
+  for (let attempt = 0; attempt < 200 && longestRun(result) > maxRun; attempt += 1) result = shuffled(pool, random);
+  return longestRun(result) > maxRun ? pool : result;
 }
 
 export function buildRpsTrials(quantity: number, seed: number, focus: RpsFocus = 'full'): RpsTrial[] {
@@ -43,9 +62,9 @@ export function buildRpsTrials(quantity: number, seed: number, focus: RpsFocus =
   const random = createRandom(seed);
   const focusedPhase = focus === 'player' ? 0 : focus === 'opponent' ? 1 : focus === 'mixed' ? 2 : null;
   const phaseIndexes = Array.from({ length: quantity }, (_, index) => focusedPhase ?? Math.min(2, Math.floor((index * 3) / quantity)));
-  const shownByPhase = [0, 1, 2].map((phase) => balancedSequence(choices, phaseIndexes.filter((value) => value === phase).length, random));
+  const shownByPhase = [0, 1, 2].map((phase) => balancedSequence(choices, phaseIndexes.filter((value) => value === phase).length, random, RPS_MAX_HAND_RUN));
   const mixedCount = phaseIndexes.filter((value) => value === 2).length;
-  const mixedPerspectives = balancedSequence<RpsPerspective>(['player', 'opponent'], mixedCount, random);
+  const mixedPerspectives = balancedSequence<RpsPerspective>(['player', 'opponent'], mixedCount, random, RPS_MAX_PERSPECTIVE_RUN);
   const phaseOffsets = [0, 0, 0];
   let mixedOffset = 0;
 
@@ -59,4 +78,20 @@ export function buildRpsTrials(quantity: number, seed: number, focus: RpsFocus =
       phase: phaseIndex === 0 ? '내 패 찾기' : phaseIndex === 1 ? '상대 패 찾기' : '관점 혼합',
     };
   });
+}
+
+export type RpsOutcome = { correct: boolean; rtMs: number | null };
+
+// 라운드마다 난이도가 달라서 합친 숫자만으로는 어디서 느려지는지 알 수 없다.
+export function summarizeRpsRounds(trials: readonly RpsTrial[], outcomes: readonly RpsOutcome[]): Record<string, number> {
+  const detail: Record<string, number> = {};
+  (['내 패 찾기', '상대 패 찾기', '관점 혼합'] as const).forEach((phase, phaseIndex) => {
+    const round = outcomes.filter((_, index) => trials[index]?.phase === phase);
+    if (round.length === 0) return;
+    detail[`rpsRound${phaseIndex + 1}Accuracy`] = Math.round((round.filter((outcome) => outcome.correct).length / round.length) * 100);
+    const times = round.flatMap((outcome) => outcome.rtMs === null ? [] : [outcome.rtMs]).sort((left, right) => left - right);
+    const middle = Math.floor(times.length / 2);
+    if (times.length > 0) detail[`rpsRound${phaseIndex + 1}MedianRt`] = Math.round(times.length % 2 ? times[middle] : (times[middle - 1] + times[middle]) / 2);
+  });
+  return detail;
 }

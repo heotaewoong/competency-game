@@ -56,7 +56,7 @@ import {
 } from '../lib/rotation-game';
 import { rotationGuideExamples, rotationGuideTips, type RotationGuideExample } from '../lib/rotation-guide';
 import { normalizeGlyphMnemonic, normalizeGlyphMnemonics } from '../lib/glyph-mnemonics';
-import { buildRpsTrials, type RpsChoice, type RpsFocus } from '../lib/rps-game';
+import { buildRpsTrials, summarizeRpsRounds, type RpsChoice, type RpsFocus, type RpsOutcome } from '../lib/rps-game';
 import { MOUSE_DECISION_OPTIONS, buildMouseTrials, type MouseLoad } from '../lib/mouse-game';
 import { COUNT_WORD_PAIRS, buildCountTrials, type CountFocus } from '../lib/count-game';
 import {
@@ -1454,14 +1454,14 @@ function SimulationPreset({ gameId }: { gameId: GameId }) {
       <div><span><b>실전형 연습 고정 설정</b><small>세션 시작 후 변경할 수 없습니다</small></span><em>고정</em></div>
       <dl>
         <div><dt>{spec.quantityLabel}</dt><dd>{config.quantity} · {publicQuantityNote}</dd></div>
-        {gameId === 'rps' && <div><dt>라운드별 분량</dt><dd>1R 10 → 2R 10 → 3R 10 · 독립값</dd></div>}
+        {gameId === 'rps' && <><div><dt>라운드별 분량</dt><dd>1R 10 → 2R 10 → 3R 10 · 독립값</dd></div><div><dt>이 연습 길이</dt><dd>답하는 속도에 따라 약 1~3분</dd></div></>}
         {gameId === 'number' && <div><dt>라운드별 분량</dt><dd>1R 6 → 2R 6 · 독립값</dd></div>}
         <div><dt>{spec.paceLabel}</dt><dd>{formatPace(config.paceMs)}</dd></div>
         <div><dt>공개 진행 순서</dt><dd>{publicFlow}</dd></div>
         <div><dt>자료상 시간</dt><dd>{publicDuration}</dd></div>
         {gameId === 'count' && <div><dt>훈련용 응답 제한</dt><dd>{formatPace(Math.max(2500, config.paceMs * 3))}</dd></div>}
         {gameId === 'mouse' && <><div><dt>색별 판단</dt><dd>{config.quantity * 2}회 · 라운드마다 빨강·파랑 각 1회</dd></div><div><dt>훈련용 중간 제시</dt><dd>빈칸 {MOUSE_BLANK_MS / 1000}초 · 고양이 {MOUSE_CATS_MS / 1000}초 · 색 {MOUSE_HIGHLIGHT_MS / 1000}초</dd></div><div><dt>훈련용 응답 제한</dt><dd>색마다 {formatPace(Math.max(4000, config.paceMs * 4))}</dd></div></>}
-        <div><dt>도움 표시</dt><dd>{gameId === 'potion' ? '해설 숨김 · 학습에 필요한 제조 결과 표시' : gameId === 'count' || gameId === 'mouse' ? '해설 숨김 · 정오 신호 표시' : '숨김'}</dd></div>
+        <div><dt>도움 표시</dt><dd>{gameId === 'potion' ? '해설 숨김 · 학습에 필요한 제조 결과 표시' : gameId === 'rps' ? '해설 숨김, 정오 신호 표시' : gameId === 'count' || gameId === 'mouse' ? '해설 숨김 · 정오 신호 표시' : '숨김'}</dd></div>
       </dl>
       {gameId === 'path' && <p>2023 개발사 영상은 경로가 맞더라도 목표보다 많은 울타리를 쓰면 감점된다고 설명합니다. 비공개 감점식은 흉내 내지 않고 경로 성공과 목표 울타리 일치를 별도 기록하며, 클릭 제한 대신 전체 조작 수를 남깁니다.</p>}
       <p>공개된 라운드·판정·조작 순서를 유지합니다. 공개 튜토리얼 화면에서 확인한 분량은 이 버전의 연습 프로필에만 적용하며 현행 기업 초대의 총문항을 보장하지 않습니다. 그 밖의 공개되지 않은 수량·시간·채점식은 독립 훈련값이며 JOBDA 공식 모의검사나 동일 문항을 뜻하지 않습니다.</p>
@@ -1901,6 +1901,12 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
     ['확신 응답', `${result.detail?.confidenceResponses ?? 0} / ${trialCount}`],
     ['고확신 오답', result.review?.summary.errorCounts['mouse-overconfidence'] ?? 0],
   ] : [];
+  // 라운드별 값이 없는 이전 기록은 이 칸을 아예 보여 주지 않는다.
+  const rpsDetail = result.gameId === 'rps' ? ['1R 내 패', '2R 상대 패', '3R 혼합'].flatMap((label, index) => {
+    const accuracy = result.detail?.[`rpsRound${index + 1}Accuracy`];
+    const medianRt = result.detail?.[`rpsRound${index + 1}MedianRt`];
+    return typeof accuracy === 'number' ? [[label, `${accuracy}%, ${typeof medianRt === 'number' ? `${medianRt}ms` : '응답 없음'}`]] : [];
+  }) : [];
   const hasReview = hasReviewData(result.review);
   const hasActionableReview = Boolean(result.review?.attempts.some((attempt) => attempt.errorCodes.length > 0));
   const potionEvidenceTrials = typeof result.detail?.evidenceTrials === 'number' ? result.detail.evidenceTrials : 0;
@@ -1940,6 +1946,7 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
       </div>
       {result.medianRt > 0 && <aside id="result-time-note" className="result-time-note" aria-label="시간 기록 안내"><p>시간값은 응답·풀이 기록의 중앙값이며 전체 진행시간이 아닙니다. 기기·화면·입력 방식에 영향을 받으니 비슷한 환경에서 비교하세요. 기기 지연은 따로 보정하지 않습니다.</p></aside>}
       {rotationDetail.length > 0 && <aside className="rotation-result-detail" aria-label="도형 회전 상세 결과"><b>도형 회전 상세</b><dl>{rotationDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>조작 효율은 정답 문제의 최소 단계 수를 회전·반전·지움·초기화에 실제 사용한 조작 수로 나눈 연습 지표입니다.</p></aside>}
+      {rpsDetail.length > 0 && <aside className="rotation-result-detail rps-result-detail" aria-label="가위바위보 라운드별 결과"><b>라운드별 정확도와 중앙 반응</b><dl>{rpsDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>일관성은 모든 라운드의 반응시간을 합쳐 계산합니다. 뒤 라운드에서 조금 느려지기만 해도 낮게 나올 수 있으니 라운드별 숫자를 같이 보세요.</p></aside>}
       {nbackDetail.length > 0 && <aside className="rotation-result-detail nback-result-detail" aria-label="도형 순서 상세 결과"><b>도형 순서 상세</b><dl>{nbackDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>정확도는 선택한 기억 간격과 응답 유형별 채점 문항을 기준으로 계산합니다.</p></aside>}
       {potionDetail.length > 0 && <aside className="rotation-result-detail potion-result-detail" aria-label="마법약 판단 상세 결과"><b>판단 품질과 실제 결과를 분리했습니다</b><dl>{potionDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>낮은 확률의 결과가 나온 것은 판단 오류가 아닙니다. 복습에서는 선택 당시 누적 관찰과 일치했는지를 따로 확인합니다.</p></aside>}
       {pathDetail.length > 0 && <aside className="rotation-result-detail path-result-detail" aria-label="길 만들기 상세 결과"><b>첫 제출과 최종 해결을 분리했습니다</b><dl>{pathDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>첫 제출 최대득점률은 첫 확인에서 모든 차량이 도착하고 목표 울타리 수도 맞은 문제만 계산합니다. 연습에서 고쳐 푼 문제는 경로 연결 완료와 수정 후 최대득점에 따로 남깁니다.</p></aside>}
@@ -1977,7 +1984,8 @@ function RpsGame({ onFinish, onClose, config }: GameProps & { config: PracticeCo
   const responseClock = useActiveElapsedClock();
   const resolvedRef = useRef(false);
   const reviewAttemptsRef = useRef<GenericReviewAttempt[]>([]);
-  const firstChoiceRef = useRef<HTMLButtonElement>(null);
+  const outcomesRef = useRef<RpsOutcome[]>([]);
+  const boardRef = useRef<HTMLDivElement>(null);
   const transitionRef = useRef<HTMLElement>(null);
   const schedule = useManagedTimeout();
   const item = trials[round];
@@ -1992,6 +2000,11 @@ function RpsGame({ onFinish, onClose, config }: GameProps & { config: PracticeCo
     const nextErrors = errors + (ok ? 0 : 1);
     const nextRts = choice === null ? rts : [...rts, rt];
     const errorCodes = ok ? [] : choice === null ? ['timeout'] : choice === item.shown ? ['rps-tie'] : ['rps-loss'];
+    // 이기는 쪽은 항상 나다. 물음표가 상대면 정답은 내 패에 지는 패다.
+    const winner = rpsChoiceLabels[item.unknown === 'player' ? item.answer : item.shown];
+    const loser = rpsChoiceLabels[item.unknown === 'player' ? item.shown : item.answer];
+    const correction = `정답은 ${rpsChoiceLabels[item.answer]}, 내 ${winner}가 ${loser}를 이깁니다.`;
+    outcomesRef.current.push({ correct: ok, rtMs: choice === null ? null : rt });
     reviewAttemptsRef.current.push(genericReviewAttempt({
       index: round,
       status: ok ? 'correct' : 'error',
@@ -2000,13 +2013,13 @@ function RpsGame({ onFinish, onClose, config }: GameProps & { config: PracticeCo
       prompt: `${item.unknown === 'player' ? '내 패' : '상대 패'}가 물음표, 보이는 패는 ${rpsChoiceLabels[item.shown]}`,
       expected: rpsChoiceLabels[item.answer],
       selected: choice === null ? '응답 없음' : rpsChoiceLabels[choice],
-      explanation: ok ? '내가 이기는 관계를 완성했습니다.' : choice === null ? '제한시간 안에 응답하지 못했습니다.' : choice === item.shown ? '보이는 패와 같은 패를 골라 비기는 관계가 됐습니다.' : '선택한 패에서는 내가 지는 관계가 됐습니다.',
+      explanation: ok ? '내가 이기는 관계를 완성했습니다.' : choice === null ? '제한시간 안에 응답하지 못했습니다.' : choice === item.shown ? '보이는 패와 같은 패를 골라 비기는 관계가 됐습니다.' : '선택한 패에서는 내가 지는 관계가 됐습니다. 물음표가 누구 패인지 거꾸로 봤는지 확인해 보세요.',
       rtMs: rt,
     }));
     setCorrect(nextCorrect); setErrors(nextErrors); setRts(nextRts);
-    setFeedback(choice === null ? '시간 초과' : ok ? '정답' : '물음표 위치를 먼저 확인하세요.');
+    setFeedback(ok ? '정답' : `${choice === null ? '시간 초과' : '오답'}. ${correction}`);
     schedule(() => {
-      if (round === trials.length - 1) onFinish(resultFor('rps', nextCorrect, trials.length, nextRts, nextErrors, undefined, compactReviewPayload('rps', reviewAttemptsRef.current)));
+      if (round === trials.length - 1) onFinish(resultFor('rps', nextCorrect, trials.length, nextRts, nextErrors, summarizeRpsRounds(trials, outcomesRef.current), compactReviewPayload('rps', reviewAttemptsRef.current)));
       else {
         schedule(() => {
           const nextRound = round + 1;
@@ -2042,9 +2055,11 @@ function RpsGame({ onFinish, onClose, config }: GameProps & { config: PracticeCo
     setTransitionCountdown((value) => value === null ? null : Math.max(1, value - 1));
   }, 1000, phaseTransition && transitionCountdown !== null && transitionCountdown > 1, `rps-phase-countdown-${round}-${transitionCountdown ?? 'done'}`);
 
+  // 답 버튼에 초점을 두면 그 답이 힌트처럼 보이고 Enter나 Space로 잘못 제출된다.
+  // 문제판에 두면 방향키는 그대로 되고 Tab 한 번으로 첫 버튼에 간다.
   useEffect(() => {
     if (locked || isPaused || phaseTransition) return;
-    const frame = window.requestAnimationFrame(() => firstChoiceRef.current?.focus({ preventScroll: true }));
+    const frame = window.requestAnimationFrame(() => boardRef.current?.focus({ preventScroll: true }));
     return () => window.cancelAnimationFrame(frame);
   }, [isPaused, locked, phaseTransition, round]);
 
@@ -2071,7 +2086,11 @@ function RpsGame({ onFinish, onClose, config }: GameProps & { config: PracticeCo
   const phaseStart = trials.findIndex((trial) => trial.phase === item.phase);
   const phaseTotal = trials.filter((trial) => trial.phase === item.phase).length;
   const phasePosition = round - phaseStart + 1;
-  const statusMessage = `${item.phase}. ${item.unknown === 'player' ? '내 패' : '상대 패'}가 물음표이고, 보이는 패는 ${shown.label}입니다. 내가 이기는 관계를 선택하세요.`;
+  const revealAnswer = mode === 'practice' && locked && feedback !== '' && feedback !== '정답';
+  const phaseNotice = mode === 'practice' && round > 0 && phasePosition === 1
+    ? phaseNumber === 2 ? '이번 문제부터 상대 패가 물음표' : '이번 문제부터 물음표 위치가 섞임'
+    : '';
+  const statusMessage = `${item.unknown === 'player' ? `내 패 물음표, 상대 ${shown.label}` : `상대 패 물음표, 나 ${shown.label}`}. ${phaseNotice ? `${phaseNotice}. ` : ''}${item.phase}. 내가 이기는 관계를 선택하세요.`;
   return (
     <GameFrame gameId="rps" current={mode === 'simulation' ? phaseTransition ? 0 : phasePosition : round + 1} total={mode === 'simulation' ? phaseTotal : trials.length} progressLabel={mode === 'simulation' ? `${phaseNumber}라운드 · ${item.phase}` : undefined} zeroLabel="전환 준비" helper="← 가위 · ↓ 바위 · → 보" feedback={feedback} statusMessage={phaseTransition ? `${phaseNumber}라운드 ${item.phase} 전환 준비.` : statusMessage} onClose={onClose}>
       {phaseTransition ? (
@@ -2082,14 +2101,14 @@ function RpsGame({ onFinish, onClose, config }: GameProps & { config: PracticeCo
           <div className="rps-transition-countdown" role="timer" aria-label={`${transitionCountdown ?? 0}초 뒤 ${phaseNumber}라운드 시작`}><b>{transitionCountdown}</b><small>초 뒤 자동 시작</small></div>
         </section>
       ) : <>
-        <div className="round-label"><span>라운드 {phaseNumber} / 3</span><b>{item.phase}</b></div>
+        <div className="round-label"><span>라운드 {phaseNumber} / 3</span><b>{phaseNotice || item.phase}</b></div>
         {guidedPacing ? <p className="guided-pacing-note" role="status">시간 제한 없이 연습 중 · 준비되면 답을 선택하세요</p> : <DeadlineBar key={round} duration={config.paceMs} label="문제 제한시간" active={!locked} />}
-        <div className="rps-board">
+        <div ref={boardRef} className="rps-board" role="group" tabIndex={-1} aria-label="가위바위보 문제">
           <article><span>나</span>{item.unknown === 'player' ? <b className="rps-question">?</b> : <Image src={shown.image} alt={shown.label} width={126} height={126} />}</article>
           <div><b>VS</b><span>내가 이기는 관계</span></div>
           <article><span>상대</span>{item.unknown === 'opponent' ? <b className="rps-question">?</b> : <Image src={shown.image} alt={shown.label} width={126} height={126} />}</article>
         </div>
-        <div className="rps-actions">{rpsChoices.map((choice, index) => <button ref={index === 0 ? firstChoiceRef : undefined} key={choice.id} disabled={locked} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={(event) => { if (event.detail > 1) return; choose(choice.id); }}><Image src={choice.image} alt="" width={42} height={42} /><span>{choice.key}</span><b>{choice.label}</b></button>)}</div>
+        <div className="rps-actions">{rpsChoices.map((choice) => { const isAnswer = revealAnswer && choice.id === item.answer; return <button key={choice.id} disabled={locked} data-answer={isAnswer || undefined} style={isAnswer ? { outline: '3px solid #197067', outlineOffset: -3, opacity: 1 } : undefined} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={(event) => { if (event.detail > 1) return; choose(choice.id); }}><Image src={choice.image} alt="" width={42} height={42} /><span>{choice.key}</span><b>{choice.label}{isAnswer ? ' ✓ 정답' : ''}</b></button>; })}</div>
       </>}
     </GameFrame>
   );
