@@ -325,7 +325,7 @@ export const rotationTransformStates = transformStates();
 function baseFor(kind: RotationPuzzleKind, seed: number, selectedLetters: readonly string[]): RotationBase {
   if (kind === 'letter') {
     const available = selectedLetters.length ? selectedLetters : ROTATION_LETTERS;
-    const letter = available[seed % available.length];
+    const letter = available[randomIndex(seed, available.length)];
     return { kind, baseId: `letter-${letter}`, letter };
   }
   const tile = tilePatterns[randomIndex(seed, tilePatterns.length)];

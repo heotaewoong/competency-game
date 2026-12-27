@@ -2638,7 +2638,7 @@ for (const textScale of ['standard', 'large'] as const) {
           expect(snapshot.mode).toBe('practice');
           expect(snapshot.target).toBe('빨간 고양이');
           expect(snapshot.question).toBe('생쥐를 찾았나요? 확신도까지 선택하세요.');
-          expect(snapshot.guidance).toBe('음성 안내 직접 진행 중 · 응답 제한시간 없음');
+          expect(snapshot.guidance).toBe('시간 제한 없이 연습 중, 응답 제한시간 없음');
           expect(snapshot.redMarkerCount).toBe(1);
           expect([snapshot.preparationCount, snapshot.presentationCount, snapshot.deadlineCount, snapshot.resultCount]).toEqual([0, 0, 0, 0]);
           expect(snapshot.feedback).toBe('');
@@ -2653,7 +2653,7 @@ for (const textScale of ['standard', 'large'] as const) {
           expect(snapshot.viewport.documentWidth).toBeLessThanOrEqual(snapshot.viewport.clientWidth + 1);
           expect(snapshot.viewport.bodyWidth).toBeLessThanOrEqual(snapshot.viewport.clientWidth + 1);
           expect(snapshot.body.scrollLeft).toBe(0);
-          expect(snapshot.labels.map((label) => label.text)).toEqual(['음성 안내 직접 진행 중 · 응답 제한시간 없음', '빨간 고양이',
+          expect(snapshot.labels.map((label) => label.text)).toEqual(['시간 제한 없이 연습 중, 응답 제한시간 없음', '빨간 고양이',
             '생쥐를 찾았나요? 확신도까지 선택하세요.', '놓쳤다', '찾았다']);
           expect(snapshot.figures).toHaveLength(3);
           expect(snapshot.buttons).toHaveLength(8);

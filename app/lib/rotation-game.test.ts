@@ -233,6 +233,13 @@ test('변환과 격자 도형이 특정 시드 나머지에 묶이지 않고 고
   for (const [id, count] of tiles) assert.ok(count > 700 && count < 1120, `${id}: ${count}`);
 });
 
+test('알파벳을 2개나 4개만 골라도 나오는 순서가 정해져 있지 않다', () => {
+  for (const letters of [['F', 'R'], ['F', 'G', 'J', 'R']]) {
+    const orders = new Set(Array.from({ length: 200 }, (_, seed) => buildRotationPuzzles(10, seed * 7919 + 1, 'letters', letters).map((puzzle) => puzzle.letter).join('')));
+    assert.ok(orders.size > 100, `${letters.join('')}: ${orders.size}가지 순서`);
+  }
+});
+
 test('실전형은 15개 변환을 다 쓰면 순서를 다시 섞는다', () => {
   let repeated = 0;
   for (let seed = 1; seed <= 12; seed += 1) {
