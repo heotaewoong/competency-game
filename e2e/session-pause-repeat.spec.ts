@@ -223,9 +223,11 @@ test(`${resultProfile === 'standard' ? '' : '큰 글자·고대비: '}약속 위
   expect(snapshots.afterRepeat).toMatchObject(unanswered);
   expect(snapshots.afterRelease).toMatchObject(unanswered);
   const [row, column] = common[0].split('-').map(Number);
-  const correctChoice = workspace.locator('.location-choice-grid').getByRole('button', { name: new RegExp(`${row}행 ${column}열$`) });
+  const correctChoice = workspace.locator('.location-choice-grid').getByRole('button', { name: new RegExp(`\\(${row}행 ${column}열\\)$`) });
   await expect(correctChoice).toHaveCount(1);
   await expect(correctChoice.locator('small')).toHaveText(common[0]);
+  // 질문 화면이 뜬 직후 320ms는 두 번 누름이 답으로 새지 않도록 버튼 입력을 받지 않는다.
+  await expect(correctChoice).toHaveAttribute('aria-disabled', 'false');
   await correctChoice.focus();
   await page.keyboard.down('Enter');
   await page.keyboard.up('Enter');
@@ -245,9 +247,10 @@ test(`${resultProfile === 'standard' ? '' : '큰 글자·고대비: '}약속 위
     detail: { trialCount: 1, responseCount: 1, correctCount: 1, completedRounds: 1, quantity: 1 },
     review: { summary: { attemptedCount: 1, correctCount: 1 } },
   });
-  const expectedCode = `${String.fromCharCode(64 + row)}${column}`;
+  // 이전 기대값은 내부 코드(D3)였다. 화면에 없는 코드라 복습에서 알아볼 수 없어 칸 이름과 행·열로 바꿨다.
+  const expectedLabel = expect.stringMatching(new RegExp(`^[가-힣]+ \\(${row}행 ${column}열\\)$`));
   expect(saved.review.attempts).toEqual([expect.objectContaining({
-    id: 'attempt-0', index: 0, kind: 'generic', status: 'correct', expected: expectedCode, selected: expectedCode, errorCodes: [],
+    id: 'attempt-0', index: 0, kind: 'generic', status: 'correct', expected: expectedLabel, selected: expectedLabel, errorCodes: [],
   })]);
   await page.screenshot({ path: testInfo.outputPath('appointment-fresh-enter-correct-result.png') });
   const timeMetric = result.locator('.result-metrics article').filter({ hasText: '중앙 반응' });
@@ -388,6 +391,8 @@ test(`${resultProfile === 'standard' ? '' : '큰 글자·고대비: '}약속 위
     { label: '메뉴 답안', value: '이미지 6개 · 공개 예시 기반 자체 구성' },
     { label: '버스 답안', value: '숫자 5개 · 친구별 2·1·2개는 공개 예시 반복값' },
     { label: '진행', value: '자동 제시 · 정답 해설 숨김 · 정오 신호 표시' },
+    // 실전형에는 숫자키가 없는데 안내가 없어서 줄을 하나 더했다.
+    { label: '조작', value: '클릭 또는 방향키와 Enter · 숫자키 없음' },
   ]);
   expect(simulationSettings.presetBoundary).toBe('공식 영상에서 확인되는 네 라운드와 라운드별 10문항을 적용합니다. 1~3라운드의 ‘후반 4개’는 절반 이후로 운용하며, 정확한 전환 문항·노출시간·응답시간은 비공개라 약 4분에 맞춘 독립 훈련값입니다. 2024 공개자료의 버스 6선지 변형과 섞지 않았습니다.');
   const practiceRadio = stage.getByRole('radio', { name: /^연습 모드/ });
@@ -530,6 +535,7 @@ test('약속 요일 질문의 유지 Enter는 자동 응답하지 않고 새 Spa
   expect(snapshots.afterRelease).toMatchObject(unanswered);
   const correctChoice = workspace.locator('.day-choice-grid').getByRole('button', { name: common[0], exact: true });
   await expect(correctChoice).toHaveCount(1);
+  await expect(correctChoice).toHaveAttribute('aria-disabled', 'false');
   await correctChoice.focus();
   await page.keyboard.down('Space');
   await page.keyboard.up('Space');
@@ -561,7 +567,7 @@ test('약속 요일 질문의 유지 Enter는 자동 응답하지 않고 새 Spa
     review: { summary: { attemptedCount: 1, correctCount: 1 } },
   });
   expect(saved.review.attempts).toEqual([expect.objectContaining({
-    id: 'attempt-0', index: 0, kind: 'generic', status: 'correct', expected: common[0], selected: common[0], errorCodes: [],
+    id: 'attempt-0', index: 0, kind: 'generic', status: 'correct', expected: `${common[0]}요일`, selected: `${common[0]}요일`, errorCodes: [], // 이전 기대값은 '월'처럼 한 글자였다.
   })]);
   await page.screenshot({ path: testInfo.outputPath('appointment-weekday-fresh-space-correct-result.png') });
   expect(errors).toEqual([]);
@@ -650,6 +656,8 @@ test('약속 연습 결과 표시 900ms는 정지 잔여와 마지막 문항의 
     }
     await workspace.getByRole('button', { name: '이 라운드 시작', exact: false }).click();
     await expectClock();
+    // 라운드 시작을 두 번 눌러도 친구 1을 건너뛰지 않도록 여기에도 320ms 입력 잠금이 있다.
+    await advanceClock(320);
     for (let trial = 0; trial < 2; trial += 1) {
       const people: string[][] = [];
       const next = workspace.locator('.appointment-stimulus .single-action');
@@ -664,7 +672,7 @@ test('약속 연습 결과 표시 900ms는 정지 잔여와 마지막 문항의 
         await expect(next).toHaveAttribute('aria-disabled', 'false');
         await next.click();
         await expectClock();
-        if (person < 3) await advanceClock(320);
+        await advanceClock(320); // 이전에는 셋째 뒤 잠금이 없었다. 지금은 답안 화면도 320ms 잠근다.
       }
       const common = people[0].filter(coordinate => people[1].includes(coordinate) && people[2].includes(coordinate));
       expect(common).toHaveLength(1);
@@ -676,7 +684,7 @@ test('약속 연습 결과 표시 900ms는 정지 잔여와 마지막 문항의 
       const selected = trial === 0 ? actualChoices.find(coordinate => coordinate !== common[0])! : common[0];
       expect(actualChoices).toContain(selected);
       const [row, column] = selected.split('-').map(Number);
-      await workspace.locator('.location-choice-grid').getByRole('button', { name: new RegExp(`${row}행 ${column}열$`) }).click();
+      await workspace.locator('.location-choice-grid').getByRole('button', { name: new RegExp(`\\(${row}행 ${column}열\\)$`) }).click();
       await expectClock();
       answers.push({ expected: common[0], selected });
       const locked = { questionCount: 1, choiceCount: 16, disabledCount: 16,
@@ -730,9 +738,10 @@ test('약속 연습 결과 표시 900ms는 정지 잔여와 마지막 문항의 
       detail: { trialCount: 2, responseCount: 2, correctCount: 1, completedRounds: 1, quantity: 2 },
       review: { summary: { attemptedCount: 2, correctCount: 1 } },
     });
-    const code = (coordinate: string) => { const [row, column] = coordinate.split('-').map(Number); return `${String.fromCharCode(64 + row)}${column}`; };
+    // 이전 기대값은 내부 코드(D3)였다. 지금은 화면에 보이는 칸 이름과 행·열로 저장한다.
+    const label = (coordinate: string) => { const [row, column] = coordinate.split('-').map(Number); return expect.stringMatching(new RegExp(`^[가-힣]+ \\(${row}행 ${column}열\\)$`)); };
     expect(saved.review.attempts).toEqual(answers.map((answer, index) => expect.objectContaining({
-      id: `attempt-${index}`, status: index === 0 ? 'error' : 'correct', expected: code(answer.expected), selected: code(answer.selected),
+      id: `attempt-${index}`, status: index === 0 ? 'error' : 'correct', expected: label(answer.expected), selected: label(answer.selected),
     })));
     await advanceClock(1500);
     expect((await checkpoint('saved-stable')).saved.map(item => item.id)).toEqual([saved.id]);
@@ -808,7 +817,7 @@ test('약속 마지막 결과의 실제 새로고침은 pagehide 우선 저장�
   });
   const snapshots: Record<string, Awaited<ReturnType<typeof readState>>> = {};
   const people: string[][] = [];
-  let expectedCode = '';
+  let expectedLabel = '';
   try {
     snapshots.initial = await readState();
     expect(snapshots.initial.saved).toEqual([]);
@@ -821,6 +830,8 @@ test('약속 마지막 결과의 실제 새로고침은 pagehide 우선 저장�
     }
     await workspace.getByRole('button', { name: '이 라운드 시작', exact: false }).click();
     await expectClock();
+    // 라운드 시작을 두 번 눌러도 친구 1을 건너뛰지 않도록 여기에도 320ms 입력 잠금이 있다.
+    await advanceClock(320);
     const next = workspace.locator('.appointment-stimulus .single-action');
     for (let person = 1; person <= 3; person += 1) {
       await expect(workspace.locator('.appointment-stimulus .appointment-phase-meta b')).toHaveText(`${person} / 3`);
@@ -832,15 +843,16 @@ test('약속 마지막 결과의 실제 새로고침은 pagehide 우선 저장�
       await expect(next).toHaveAttribute('aria-disabled', 'false');
       await next.click();
       await expectClock();
-      if (person < 3) await advanceClock(320);
+      await advanceClock(320); // 이전에는 셋째 뒤 잠금이 없었다. 지금은 답안 화면도 320ms 잠근다.
     }
     const common = people[0].filter(coordinate => people[1].includes(coordinate) && people[2].includes(coordinate));
     expect(common).toHaveLength(1);
     await expect(workspace.locator('.appointment-question')).toBeVisible();
     const [row, column] = common[0].split('-').map(Number);
-    expectedCode = `${String.fromCharCode(64 + row)}${column}`;
-    const correct = workspace.locator('.location-choice-grid').getByRole('button', { name: new RegExp(`${row}행 ${column}열$`) });
+    const correct = workspace.locator('.location-choice-grid').getByRole('button', { name: new RegExp(`\\(${row}행 ${column}열\\)$`) });
     await expect(correct.locator('small')).toHaveText(common[0]);
+    // 이전 기대값은 내부 코드(D3)였다. 지금은 버튼 이름과 같은 말이 기록된다.
+    expectedLabel = (await correct.getAttribute('aria-label')) ?? '';
     await correct.click();
     await expectClock();
     await expect(workspace.locator('.answer-signal')).toHaveText('정답');
@@ -886,7 +898,7 @@ test('약속 마지막 결과의 실제 새로고침은 pagehide 우선 저장�
       detail: { trialCount: 1, responseCount: 1, correctCount: 1, completedRounds: 1, quantity: 1 },
       review: { summary: { attemptedCount: 1, correctCount: 1 } },
     });
-    expect(saved.review.attempts).toEqual([expect.objectContaining({ id: 'attempt-0', status: 'correct', expected: expectedCode, selected: expectedCode })]);
+    expect(saved.review.attempts).toEqual([expect.objectContaining({ id: 'attempt-0', status: 'correct', expected: expectedLabel, selected: expectedLabel })]);
     expect(snapshots.afterReloadFrozen.saved).toEqual([saved]);
     // 새 문서의 performance 기준은 재생되는 clock 로그에 따라 달라질 수 있다.
     const reloadedClock = await page.evaluate(() => ({ wall: Date.now(), ticks: performance.now() }));
@@ -903,7 +915,7 @@ test('약속 마지막 결과의 실제 새로고침은 pagehide 우선 저장�
     expect(errors).toEqual([]);
   } finally {
     await testInfo.attach('appointment-real-reload-save-snapshots', {
-      body: JSON.stringify({ clockStart, advancedMs, people, expectedCode, snapshots, dialogs, errors }, null, 2), contentType: 'application/json',
+      body: JSON.stringify({ clockStart, advancedMs, people, expectedLabel, snapshots, dialogs, errors }, null, 2), contentType: 'application/json',
     });
   }
 });
