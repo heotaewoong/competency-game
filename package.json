@@ -37,7 +37,7 @@
     "test:practice-config": "node --test --experimental-strip-types app/lib/practice-config-storage.test.ts",
     "test:comparison": "node --test --experimental-strip-types app/lib/result-comparison.test.ts",
     "test:recommendation": "node --test --experimental-strip-types app/lib/training-recommendation.test.ts",
-    "test:display": "node --test --experimental-strip-types app/lib/result-display.test.ts",
+    "test:display": "node --test --experimental-strip-types app/lib/result-display.test.ts app/lib/display-css.test.ts",
     "test:readiness": "node --test --experimental-strip-types app/lib/readiness.test.ts",
     "test:onboarding": "node --test --experimental-strip-types app/lib/game-onboarding.test.ts",
     "test:backup": "node --test --experimental-strip-types app/lib/practice-backup.test.ts",

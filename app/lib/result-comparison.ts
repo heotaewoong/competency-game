@@ -1,7 +1,8 @@
 import type { GameId, SessionResult } from './game-data';
 
 export type ResultMode = 'practice' | 'simulation' | 'unknown';
-export const SIMULATION_PRESET_VERSION = 'public-rules-training-v4-2026-09';
+// v5: 약속 메뉴 정답 자리, 회전 미완료 처리, 문항 섞는 방식이 바뀌어 v4 점수와 같은 조건으로 비교하지 않는다.
+export const SIMULATION_PRESET_VERSION = 'public-rules-training-v5-2026-12';
 type ComparisonDetailKey =
   | 'quantity' | 'paceMs' | 'practiceFocus' | 'evidenceHint' | 'scoringVersion'
   | 'rotationContent' | 'rotationLetters' | 'rotationTargetIds' | 'previewUsed' | 'rotationPhaseCount' | 'rotationPhaseDurationMs'

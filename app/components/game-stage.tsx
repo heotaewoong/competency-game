@@ -314,7 +314,7 @@ function formatPace(milliseconds: number) {
   return `${Number.isInteger(milliseconds / 1000) ? milliseconds / 1000 : (milliseconds / 1000).toFixed(1)}초`;
 }
 
-function DeadlineBar({ duration, label, className = '', active = true }: { duration: number; label: string; className?: string; active?: boolean }) {
+function DeadlineBar({ duration, label, className = '', active = true, note }: { duration: number; label: string; className?: string; active?: boolean; note?: string }) {
   const isPaused = useContext(GamePauseContext);
   const [remaining, setRemaining] = useState(duration);
   const clockRef = useRef<PausableTimerState>(createPausableTimer(duration));
@@ -354,7 +354,7 @@ function DeadlineBar({ duration, label, className = '', active = true }: { durat
   const progressStyle = active
     ? ({ '--duration': `${duration}ms`, '--remaining-scale': remainingScale, animationPlayState: isPaused ? 'paused' : 'running' } as CSSProperties)
     : ({ '--remaining-scale': remainingScale, animation: 'none', transform: `scaleX(${remainingScale})` } as CSSProperties);
-  return <div className={`time-strip ${active ? '' : 'is-settling'} ${className}`.trim()} role="progressbar" aria-label={active ? label : `${label} · 응답 완료`} aria-valuemin={0} aria-valuemax={duration} aria-valuenow={Math.round(remaining)} aria-valuetext={active ? `${(remaining / 1000).toFixed(1)}초 남음` : '응답 완료 · 다음 문제 준비 중'} data-deadline-active={active ? 'true' : 'false'}><span className="time-track" aria-hidden="true"><i style={progressStyle} /></span><span className="deadline-text" aria-hidden="true">{active ? `${(remaining / 1000).toFixed(1)}초` : '완료'}</span></div>;
+  return <div className={`time-strip ${active ? '' : 'is-settling'} ${className}`.trim()} role="progressbar" aria-label={active ? label : `${label} · 응답 완료`} aria-valuemin={0} aria-valuemax={duration} aria-valuenow={Math.round(remaining)} aria-valuetext={active ? `${(remaining / 1000).toFixed(1)}초 남음` : '응답 완료 · 다음 문제 준비 중'} data-deadline-active={active ? 'true' : 'false'}>{note && <span className="time-note" aria-hidden="true">{note}</span>}<span className="time-track" aria-hidden="true"><i style={progressStyle} /></span><span className="deadline-text" aria-hidden="true">{active ? `${(remaining / 1000).toFixed(1)}초` : '완료'}</span></div>;
 }
 
 function median(values: number[]) {
@@ -2649,7 +2649,11 @@ function RotationGame({ onFinish, onClose, config, preferences, onPreviewChange 
 
   useEffect(() => {
     if (!review || isPaused) return;
-    const frame = window.requestAnimationFrame(() => nextRoundRef.current?.focus({ preventScroll: true }));
+    const frame = window.requestAnimationFrame(() => {
+      nextRoundRef.current?.focus({ preventScroll: true });
+      // 결과와 다음 버튼이 접힌 아래쪽에 있으면 본문만 필요한 만큼 내린다. 이미 보이면 움직이지 않는다.
+      nextRoundRef.current?.closest('.rotation-review')?.scrollIntoView({ block: 'nearest' });
+    });
     return () => window.cancelAnimationFrame(frame);
   }, [isPaused, review]);
 
@@ -3300,16 +3304,20 @@ function PathGame({ onFinish, onClose, config }: GameProps & { config: PracticeC
   }
 
   const interactionLabel = puzzleMeta.interaction === 'base' ? '기본형' : puzzleMeta.interaction === 'shared' ? '공유형' : '우회형';
-  const comparison = puzzle.target === puzzleMeta.baseFenceCount ? '=' : puzzle.target < puzzleMeta.baseFenceCount ? '<' : '>';
+  const comparison = puzzle.target === puzzleMeta.baseFenceCount
+    ? `차량별로 센 ${puzzleMeta.baseFenceCount}개와 같아요`
+    : puzzle.target < puzzleMeta.baseFenceCount
+      ? `함께 쓰는 울타리로 ${puzzleMeta.baseFenceCount}개를 ${puzzle.target}개로 줄여요`
+      : `돌아가는 길 때문에 ${puzzleMeta.baseFenceCount}개보다 많은 ${puzzle.target}개를 써요`;
   const pairLabel = [puzzleMeta.crossingCount ? `교차 ${puzzleMeta.crossingCount}쌍` : '', puzzleMeta.parallelCount ? `평행 ${puzzleMeta.parallelCount}쌍` : ''].filter(Boolean).join(' · ');
   const statusMessage = `${puzzle.vehicles.map(pathVehicleSummary).join('. ')}. 목표 울타리 ${puzzle.target}개.`;
 
   return (
-    <GameFrame gameId="path" current={round + 1} total={puzzles.length} helper="넓은 화면에서는 / 또는 \\ 방향을 직접 선택하고, 작은 화면에서는 칸 전체를 눌러 없음 → / → \\ 순서로 바꿉니다." feedback={feedback} statusMessage={statusMessage} onClose={onClose}>
-      {guidedPacing ? <p className="guided-pacing-note" role="status">시간 제한 없이 연습 중 · 경로를 완성한 뒤 직접 확인하세요</p> : <DeadlineBar key={round} duration={config.paceMs} label="문제 제한시간" active={!locked} />}
+    <GameFrame gameId="path" current={round + 1} total={puzzles.length} helper={'넓은 화면에서는 / 또는 \\ 방향을 직접 선택하고, 작은 화면에서는 칸 전체를 눌러 없음 → / → \\ 순서로 바꿉니다.'} feedback={feedback} statusMessage={statusMessage} onClose={onClose}>
+      {guidedPacing ? <p className="guided-pacing-note" role="status">시간 제한 없이 연습 중 · 경로를 완성한 뒤 직접 확인하세요</p> : <DeadlineBar key={round} duration={config.paceMs} label="문제 제한시간" active={!locked} note={`목표 울타리 ${puzzle.target}개`} />}
       <section className="path-control-panel" aria-label="길 만들기 풀이 상태와 제출">
         <header><span>PUZZLE CONTROL</span><b>울타리 계획</b><p>같은 색의 차량과 손님을 연결한 뒤, 목표 울타리 수에 맞춰 확인하세요.</p></header>
-        <div className="path-toolbar"><span>현재 조작 기록 <b>{clicks}</b></span><span>정답 울타리 수 <b>{puzzle.target}</b></span>{mode === 'practice' && <span className={`path-type-chip ${puzzleMeta.interaction}`}><b>{interactionLabel}</b> T {puzzle.target} {comparison} B {puzzleMeta.baseFenceCount}<small>{pairLabel}{puzzleMeta.orderHint === 'parallel-first' ? ' · 평행 먼저' : ''}</small></span>}<button disabled={locked} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={resetPath}>전체 초기화</button></div>
+        <div className="path-toolbar"><span>현재 조작 기록 <b>{clicks}</b></span><span>정답 울타리 수 <b>{puzzle.target}</b></span>{mode === 'practice' && <span className={`path-type-chip ${puzzleMeta.interaction}`}><b>{interactionLabel}</b><small>{pairLabel}{puzzleMeta.orderHint === 'parallel-first' ? ' · 평행 먼저' : ''}</small><span className="path-type-why">{comparison}</span></span>}<button disabled={locked} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={resetPath}>전체 초기화</button></div>
         <button className="path-submit primary-submit" disabled={locked || checking} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={(event) => { if (event.detail > 1) return; submit(); }}>{checking ? '경로 확인 중…' : '경로 확인'}</button>
       </section>
       <p className="sr-only">{puzzle.vehicles.map(pathVehicleSummary).join('. ')}</p>
@@ -3324,7 +3332,7 @@ function PathGame({ onFinish, onClose, config }: GameProps & { config: PracticeC
           const currentLabel = fence === 'slash' ? '/ 울타리' : fence === 'backslash' ? '\\ 울타리' : '울타리 없음';
           return <div className="path-cell" data-fence={fence ?? 'empty'} role="group" aria-label={`${row + 1}행 ${col + 1}열, 현재 ${currentLabel}`} key={index}>
             <button type="button" className="path-fence-choice is-slash" data-cell={index} data-orientation="slash" aria-label={`${row + 1}행 ${col + 1}열 / 울타리 ${fence === 'slash' ? '제거' : '선택'}`} aria-pressed={fence === 'slash'} tabIndex={pathGridFocus.index === index && pathGridFocus.orientation === 'slash' ? 0 : -1} disabled={locked} onFocus={() => setPathGridFocus({ index, orientation: 'slash' })} onKeyDown={(event) => navigatePathGrid(event, index, 'slash')} onClick={() => toggleCellFence(row, col, 'slash')}><span aria-hidden="true">/</span></button>
-            <button type="button" className="path-fence-choice is-backslash" data-cell={index} data-orientation="backslash" aria-label={`${row + 1}행 ${col + 1}열 \\ 울타리 ${fence === 'backslash' ? '제거' : '선택'}`} aria-pressed={fence === 'backslash'} tabIndex={pathGridFocus.index === index && pathGridFocus.orientation === 'backslash' ? 0 : -1} disabled={locked} onFocus={() => setPathGridFocus({ index, orientation: 'backslash' })} onKeyDown={(event) => navigatePathGrid(event, index, 'backslash')} onClick={() => toggleCellFence(row, col, 'backslash')}><span aria-hidden="true">\\</span></button>
+            <button type="button" className="path-fence-choice is-backslash" data-cell={index} data-orientation="backslash" aria-label={`${row + 1}행 ${col + 1}열 \\ 울타리 ${fence === 'backslash' ? '제거' : '선택'}`} aria-pressed={fence === 'backslash'} tabIndex={pathGridFocus.index === index && pathGridFocus.orientation === 'backslash' ? 0 : -1} disabled={locked} onFocus={() => setPathGridFocus({ index, orientation: 'backslash' })} onKeyDown={(event) => navigatePathGrid(event, index, 'backslash')} onClick={() => toggleCellFence(row, col, 'backslash')}><span aria-hidden="true">{'\\'}</span></button>
             <button type="button" className="path-fence-cycle" data-cycle-cell={index} aria-label={`${row + 1}행 ${col + 1}열, 현재 ${currentLabel}. 누르면 다음 상태로 변경`} tabIndex={pathGridFocus.index === index ? 0 : -1} disabled={locked} onFocus={() => setPathGridFocus({ index, orientation: 'slash' })} onKeyDown={(event) => navigatePathCycleGrid(event, index, row, col)} onClick={() => cycleCellFence(row, col)}><span aria-hidden="true">{fence === 'slash' ? '/' : fence === 'backslash' ? '\\' : '+'}</span></button>
             <i className={`path-fence-line ${fence ?? ''}`} aria-hidden="true" />
           </div>;
