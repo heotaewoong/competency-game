@@ -231,7 +231,8 @@ test('약속 정하기는 시작 전에 네 유형을 바로 고르고 선택한
   await expect(stage.getByRole('checkbox', { name: '미탑승 버스 연습 포함' })).toBeDisabled();
   await stage.getByRole('button', { name: /^설명·연습 시작/ }).click();
   const roundIntro = page.locator('.appointment-round-intro');
-  await expect(roundIntro).toContainText('ROUND 4 / 4', { timeout: 8_000 });
+  // 이전 기대값은 'ROUND 4 / 4'였다. 버스 하나만 골라도 네 라운드를 다 하는 것처럼 보여 바꿨다.
+  await expect(roundIntro).toContainText('ROUND 4 · 선택한 1개 중 1번째', { timeout: 8_000 });
   await expect(roundIntro).toContainText('미탑승 버스');
 });
 

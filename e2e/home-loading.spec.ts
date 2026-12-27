@@ -262,6 +262,7 @@ async function finishBundlePractice(page: Page, game: BundleGame, testInfo: Test
     await workspace.getByRole('button', { name: /결과 보기/ }).click();
   } else {
     await workspace.getByRole('button', { name: '이 라운드 시작', exact: false }).click();
+    await page.clock.runFor(320); // The round start now has the same input lock.
     const people: string[][] = [];
     const next = workspace.locator('.appointment-stimulus .single-action');
     for (let person = 1; person <= 3; person += 1) {
@@ -273,12 +274,12 @@ async function finishBundlePractice(page: Page, game: BundleGame, testInfo: Test
       people.push(coordinates);
       await expect(next).toHaveAttribute('aria-disabled', 'false');
       await next.click();
-      if (person < 3) await page.clock.runFor(320); // Existing native presentation-advance lock.
+      await page.clock.runFor(320); // Presentation-advance lock. It now also covers the answer screen after person 3.
     }
     const common = people[0].filter(value => people[1].includes(value) && people[2].includes(value));
     expect(common).toHaveLength(1);
     const [row, column] = common[0].split('-');
-    await workspace.locator('.location-choice-grid').getByRole('button', { name: new RegExp(`${row}행 ${column}열$`) }).click();
+    await workspace.locator('.location-choice-grid').getByRole('button', { name: new RegExp(`\\(${row}행 ${column}열\\)$`) }).click();
     await expect(workspace.locator('.answer-signal')).toHaveAttribute('data-feedback-tone', 'success');
     await page.clock.runFor(900); // Keep the product's final-answer display interval.
   }

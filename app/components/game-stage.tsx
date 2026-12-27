@@ -68,9 +68,14 @@ import {
   APPOINTMENT_SIMULATION_QUESTIONS_PER_ROUND,
   APPOINTMENT_SIMULATION_TOTAL_QUESTIONS,
   APPOINTMENT_WEEKDAYS,
+  appointmentItemLabel,
+  appointmentOutcomeDetail,
+  appointmentResultDetail,
   buildAppointmentSimulationTrials,
   buildAppointmentTrials,
+  withTopicParticle,
   type AppointmentKind,
+  type AppointmentOutcome,
   type AppointmentTrial,
 } from '../lib/appointment-game';
 import { buildPathPuzzles, createPathSessionScore, finalizePathTrialScore, nextFenceValue, pathPuzzleMeta, simulatePath, type Fence, type PathFocus, type Side, type Vehicle } from '../lib/path-game';
@@ -262,7 +267,7 @@ type PracticeSpec = {
 const practiceSpecs: Record<GameId, PracticeSpec> = {
   rps: { quantityLabel:'문제 수', quantityMin:9, quantityMax:30, quantityStep:3, quantityDefault:15, paceLabel:'문제 제한', paceMin:2500, paceMax:8000, paceStep:500, paceDefault:4500 },
   rotation: { quantityLabel:'문제 수', quantityMin:1, quantityMax:30, quantityStep:1, quantityDefault:10, paceLabel:'문제 제한', paceMin:15000, paceMax:90000, paceStep:5000, paceDefault:30000 },
-  appointment: { quantityLabel:'라운드당 문항', quantityMin:1, quantityMax:8, quantityStep:1, quantityDefault:3, paceLabel:'한 사람 제시', paceMin:1500, paceMax:6000, paceStep:500, paceDefault:3000 },
+  appointment: { quantityLabel:'라운드당 문항', quantityMin:1, quantityMax:8, quantityStep:1, quantityDefault:3, paceLabel:'한 사람 제시', paceMin:1000, paceMax:6000, paceStep:500, paceDefault:3000 },
   path: { quantityLabel:'문제 수', quantityMin:3, quantityMax:12, quantityStep:1, quantityDefault:3, paceLabel:'문제 제한', paceMin:30000, paceMax:120000, paceStep:10000, paceDefault:60000 },
   potion: { quantityLabel:'시행 수', quantityMin:28, quantityMax:84, quantityStep:14, quantityDefault:42, paceLabel:'응답 제한', paceMin:3000, paceMax:12000, paceStep:1000, paceDefault:7000 },
   nback: { quantityLabel:'문제 수', quantityMin:1, quantityMax:100, quantityStep:1, quantityDefault:20, paceLabel:'문제 간격', paceMin:3000, paceMax:6000, paceStep:500, paceDefault:3000 },
@@ -275,6 +280,10 @@ const practiceSpecs: Record<GameId, PracticeSpec> = {
 // without presenting either value as an official timer.
 const APPOINTMENT_SIMULATION_PERSON_MS = 1000;
 const APPOINTMENT_SIMULATION_ANSWER_MS = 2700;
+// 가장 빠른 제시(1초)를 고르면 응답 제한도 실전형과 같아진다. 1.5초 이상은 기존 연습값을 유지한다.
+function appointmentPracticeAnswerMs(paceMs: number) {
+  return paceMs <= APPOINTMENT_SIMULATION_PERSON_MS ? APPOINTMENT_SIMULATION_ANSWER_MS : Math.max(5000, paceMs * 2);
+}
 const PRESENTATION_ADVANCE_LOCK_MS = 320;
 const ROUND_INPUT_SETTLE_MS = 320;
 const MOUSE_DECISION_TRANSITION_MS = 420;
@@ -1433,6 +1442,7 @@ function SimulationPreset({ gameId }: { gameId: GameId }) {
           <div><dt>메뉴 답안</dt><dd>이미지 6개 · 공개 예시 기반 자체 구성</dd></div>
           <div><dt>버스 답안</dt><dd>숫자 5개 · 친구별 2·1·2개는 공개 예시 반복값</dd></div>
           <div><dt>진행</dt><dd>자동 제시 · 정답 해설 숨김 · 정오 신호 표시</dd></div>
+          <div><dt>조작</dt><dd>클릭 또는 방향키와 Enter · 숫자키 없음</dd></div>
         </dl>
         <p>공식 영상에서 확인되는 네 라운드와 라운드별 10문항을 적용합니다. 1~3라운드의 ‘후반 4개’는 절반 이후로 운용하며, 정확한 전환 문항·노출시간·응답시간은 비공개라 약 4분에 맞춘 독립 훈련값입니다. 2024 공개자료의 버스 6선지 변형과 섞지 않았습니다.</p>
       </section>
@@ -1732,7 +1742,7 @@ function SessionSettings({ gameId, value, onChange, guidedPacing, onGuidedPacing
       </div>
       {gameId === 'mouse' && <p><b>색별 응답 제한 {formatPace(Math.max(4000, value.paceMs * 4))}</b> · 생쥐 제시 속도에 맞춰 함께 조절됩니다.</p>}
       {gameId === 'count' && <p><b>판단 응답 제한 {formatPace(Math.max(2500, value.paceMs * 3))}</b> · 제시가 끝난 뒤 이 시간 안에 더 많았던 쪽을 선택합니다.</p>}
-      {gameId === 'appointment' && <p><b>선택 응답 제한 {formatPace(Math.max(5000, value.paceMs * 2))}</b> · 세 사람의 정보 제시가 끝난 뒤 이 시간 안에 답을 선택합니다.</p>}
+      {gameId === 'appointment' && <p><b>선택 응답 제한 {formatPace(appointmentPracticeAnswerMs(value.paceMs))}</b> · 세 사람의 정보 제시가 끝난 뒤 이 시간 안에 답을 선택합니다.{value.paceMs <= APPOINTMENT_SIMULATION_PERSON_MS ? ' 이 앱의 실전형과 같은 속도입니다.' : ''}</p>}
       <label className="rotation-preview-setting accessible-pacing-setting"><span><b>시간 제한 없이 연습</b><small>{gameId === 'nback' ? '도형을 충분히 확인하고 기억·응답을 마친 뒤 직접 다음 도형으로 이동합니다' : gameId === 'appointment' || gameId === 'count' || gameId === 'mouse' ? '제시·응답 제한시간을 끄고 내용을 다 들은 뒤 직접 이동합니다' : '문제 응답 제한시간을 끄고 준비가 끝났을 때 직접 제출합니다'}</small></span><input type="checkbox" checked={guidedPacing} onChange={(event) => onGuidedPacingChange(event.target.checked)} /><i aria-hidden="true" /></label>
       <p>정확한 최신 문항 수·노출시간은 공개되지 않아 조절값으로 제공합니다. 게임 구조와 조작은 2023 JOBDA 공개 레거시 해설을 기준으로 했습니다.</p>
     </section>
@@ -1895,6 +1905,7 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
     ['중간 오답 제출', result.detail?.attemptErrors ?? 0],
     ['전체 조작', result.detail?.clicks ?? 0],
   ] : [];
+  const appointmentDetail = result.gameId === 'appointment' ? appointmentResultDetail(result.detail) : null;
   const mouseDetail = result.gameId === 'mouse' ? [
     ['위치 판단 정확도', `${result.accuracy}%`],
     ['평균 확신도', result.detail?.averageConfidence === '—' ? '—' : `${result.detail?.averageConfidence ?? '—'} / 4`],
@@ -1943,6 +1954,7 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
       {nbackDetail.length > 0 && <aside className="rotation-result-detail nback-result-detail" aria-label="도형 순서 상세 결과"><b>도형 순서 상세</b><dl>{nbackDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>정확도는 선택한 기억 간격과 응답 유형별 채점 문항을 기준으로 계산합니다.</p></aside>}
       {potionDetail.length > 0 && <aside className="rotation-result-detail potion-result-detail" aria-label="마법약 판단 상세 결과"><b>판단 품질과 실제 결과를 분리했습니다</b><dl>{potionDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>낮은 확률의 결과가 나온 것은 판단 오류가 아닙니다. 복습에서는 선택 당시 누적 관찰과 일치했는지를 따로 확인합니다.</p></aside>}
       {pathDetail.length > 0 && <aside className="rotation-result-detail path-result-detail" aria-label="길 만들기 상세 결과"><b>첫 제출과 최종 해결을 분리했습니다</b><dl>{pathDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>첫 제출 최대득점률은 첫 확인에서 모든 차량이 도착하고 목표 울타리 수도 맞은 문제만 계산합니다. 연습에서 고쳐 푼 문제는 경로 연결 완료와 수정 후 최대득점에 따로 남깁니다.</p></aside>}
+      {appointmentDetail && <aside className="rotation-result-detail appointment-result-detail" aria-label="약속 정하기 상세 결과"><b>유형별로 확인하세요</b><dl>{appointmentDetail.rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>{appointmentDetail.note}</p></aside>}
       {mouseDetail.length > 0 && <aside className="rotation-result-detail mouse-result-detail" aria-label="고양이 술래잡기 상세 결과"><b>판단과 확신을 함께 확인하세요</b><dl>{mouseDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>확신도가 높은 것 자체는 점수가 아닙니다. 고확신 오답이 있다면 복습에서 해당 위치 판단을 먼저 확인하세요.</p></aside>}
       {visibilityPauses > 0 && <aside className="result-storage-notice result-comparison-notice" role="status"><b>탭 이탈 {visibilityPauses}회 · 참고용 기록</b><p>다른 탭에 있던 시간은 제외했으며, 공정한 비교를 위해 이 결과는 동일 설정 최고 기록 계산에 포함하지 않습니다.</p></aside>}
       {storageNotice && <aside className="result-storage-notice" role="status"><b>기록 저장 안내</b><p>{storageNotice}</p></aside>}
@@ -2709,7 +2721,7 @@ function BusStimulus({ value }: { value: string }) {
 function PersonMemory({ trial, person }: { trial: AppointmentTrial; person: number }) {
   const { mode } = useContext(SessionModeContext);
   const values = trial.people[person];
-  if (trial.kind === 'location') return <div className="location-memory" role="img" aria-label={`선호 위치 ${values.join(', ')}`}>{APPOINTMENT_LOCATIONS.map((id, index) => <i aria-hidden="true" className={values.includes(id) ? 'selected' : ''} key={id}><b>{APPOINTMENT_LOCATION_LABELS[index]}</b><small>{Math.floor(index / 4) + 1}-{(index % 4) + 1}</small></i>)}</div>;
+  if (trial.kind === 'location') return <div className="location-memory" role="img" aria-label={`선호 위치 ${values.map((value) => appointmentItemLabel('location', value)).join(', ')}`}>{APPOINTMENT_LOCATIONS.map((id, index) => <i aria-hidden="true" className={values.includes(id) ? 'selected' : ''} key={id}><b>{APPOINTMENT_LOCATION_LABELS[index]}</b><small>{Math.floor(index / 4) + 1}-{(index % 4) + 1}</small></i>)}</div>;
   if (trial.kind === 'food') return <div className="food-memory" role="img" aria-label={`선호 메뉴 ${values.join(', ')}`}>{values.map((value) => <span className="food-card" key={value}><FoodStimulus value={value} /><b className={mode === 'simulation' ? 'sr-only' : ''}>{value}</b></span>)}</div>;
   if (trial.kind === 'bus') return <div className={`bus-memory ${mode === 'simulation' ? 'is-simulation' : ''}`} role="img" aria-label={`탑승 버스 ${values.join(', ')}번`}>{values.map((value) => <span className="bus-card" key={value}><BusStimulus value={value} /><b className={mode === 'simulation' ? 'sr-only' : ''}>{value}번</b></span>)}</div>;
   const visibleDays = mode === 'simulation' ? values : APPOINTMENT_WEEKDAYS;
@@ -2728,9 +2740,9 @@ function AppointmentRoundRail({ currentRound, selectedRounds }: { currentRound: 
   );
 }
 
-function AppointmentChoices({ trial, locked, showNumberShortcuts, onChoose }: { trial: AppointmentTrial; locked: boolean; showNumberShortcuts: boolean; onChoose: (value: string) => void }) {
+function AppointmentChoices({ trial, locked, settling, showNumberShortcuts, onChoose }: { trial: AppointmentTrial; locked: boolean; settling: boolean; showNumberShortcuts: boolean; onChoose: (value: string) => void }) {
   const { mode } = useContext(SessionModeContext);
-  function moveLocationFocus(event: ReactKeyboardEvent<HTMLFieldSetElement>) {
+  function moveChoiceFocus(event: ReactKeyboardEvent<HTMLFieldSetElement>) {
     if (shouldIgnoreGameShortcut(event.nativeEvent)) return;
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
     const current = event.target instanceof HTMLElement ? event.target.closest<HTMLButtonElement>('button') : null;
@@ -2738,16 +2750,19 @@ function AppointmentChoices({ trial, locked, showNumberShortcuts, onChoose }: { 
     const index = current ? buttons.indexOf(current) : -1;
     if (index < 0) return;
     event.preventDefault();
-    const delta = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' ? -4 : 4;
+    const isLocation = trial.kind === 'location';
+    // 요일·메뉴·버스는 화면 폭에 따라 줄 수가 달라져서 실제로 그려진 첫 줄의 칸 수를 쓴다.
+    const columns = isLocation ? 4 : buttons.filter((button) => button.offsetTop === buttons[0].offsetTop).length;
+    const delta = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : event.key === 'ArrowUp' ? -columns : columns;
     const next = index + delta;
-    if (next < 0 || next >= buttons.length || (Math.abs(delta) === 1 && Math.floor(next / 4) !== Math.floor(index / 4))) return;
+    if (next < 0 || next >= buttons.length || (isLocation && Math.abs(delta) === 1 && Math.floor(next / 4) !== Math.floor(index / 4))) return;
     buttons[next].focus();
   }
-  if (trial.kind === 'location') return <fieldset className="appointment-choice-grid location-choice-grid" onKeyDown={moveLocationFocus}><legend className="sr-only">세 사람에게 공통된 위치 선택. 방향키로 격자를 이동하고 Enter로 선택합니다.</legend>{trial.choices.map((value, index) => <button type="button" disabled={locked} aria-label={`${APPOINTMENT_LOCATION_LABELS[index]}, ${Math.floor(index / 4) + 1}행 ${(index % 4) + 1}열`} onKeyDown={(event) => { if (event.repeat && event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault(); }} onClick={() => onChoose(value)} key={value}><span aria-hidden="true" /><b>{APPOINTMENT_LOCATION_LABELS[index]}</b><small aria-hidden="true">{Math.floor(index / 4) + 1}-{(index % 4) + 1}</small></button>)}</fieldset>;
+  if (trial.kind === 'location') return <fieldset className="appointment-choice-grid location-choice-grid" onKeyDown={moveChoiceFocus}><legend className="sr-only">세 사람에게 공통된 위치 선택. 방향키로 격자를 이동하고 Enter로 선택합니다.</legend>{trial.choices.map((value, index) => <button type="button" disabled={locked} aria-disabled={settling} aria-label={appointmentItemLabel('location', value)} onKeyDown={(event) => { if (event.repeat && event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault(); }} onClick={() => onChoose(value)} key={value}><span aria-hidden="true" /><b>{APPOINTMENT_LOCATION_LABELS[index]}</b><small aria-hidden="true">{Math.floor(index / 4) + 1}-{(index % 4) + 1}</small></button>)}</fieldset>;
   return (
-    <fieldset className={`appointment-choice-grid ${trial.kind}-choice-grid ${mode === 'simulation' ? 'is-simulation' : ''}`}>
-      <legend className="sr-only">{trial.title}</legend>
-      {trial.choices.map((value, index) => <button type="button" disabled={locked} aria-label={trial.kind === 'bus' ? `${value}번` : value} onKeyDown={(event) => { if (event.repeat && event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault(); }} onClick={() => onChoose(value)} key={value}>{showNumberShortcuts && <small>{index + 1}</small>}{trial.kind === 'food' && <FoodStimulus value={value} />}{trial.kind === 'bus' && mode === 'practice' && <BusStimulus value={value} />}<b className={trial.kind === 'food' && mode === 'simulation' ? 'sr-only' : ''}>{trial.kind === 'bus' ? `${value}번` : value}</b></button>)}
+    <fieldset className={`appointment-choice-grid ${trial.kind}-choice-grid ${mode === 'simulation' ? 'is-simulation' : ''}`} onKeyDown={moveChoiceFocus}>
+      <legend className="sr-only">{trial.title} 방향키로 이동하고 Enter로 선택합니다.</legend>
+      {trial.choices.map((value, index) => <button type="button" disabled={locked} aria-disabled={settling} aria-label={trial.kind === 'bus' ? `${value}번` : value} onKeyDown={(event) => { if (event.repeat && event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault(); }} onClick={() => onChoose(value)} key={value}>{showNumberShortcuts && <small>{index + 1}</small>}{trial.kind === 'food' && <FoodStimulus value={value} />}{trial.kind === 'bus' && mode === 'practice' && <BusStimulus value={value} />}<b className={trial.kind === 'food' && mode === 'simulation' ? 'sr-only' : ''}>{trial.kind === 'bus' ? `${value}번` : value}</b></button>)}
     </fieldset>
   );
 }
@@ -2774,20 +2789,30 @@ function AppointmentGame({ onFinish, onClose, config, preferences }: GameProps &
   const answerResolvedRef = useRef(false);
   const personAdvanceRef = useRef('');
   const presentationAdvanceLockRef = useRef(false);
+  const outcomesRef = useRef<AppointmentOutcome[]>([]);
   const reviewAttemptsRef = useRef<GenericReviewAttempt[]>([]);
   const phaseContainerRef = useRef<HTMLDivElement>(null);
   const schedule = useManagedTimeout();
   const trial = trials[trialIndex];
   const presentationMs = mode === 'simulation' ? APPOINTMENT_SIMULATION_PERSON_MS : config.paceMs;
-  const answerLimit = mode === 'simulation' ? APPOINTMENT_SIMULATION_ANSWER_MS : Math.max(5000, config.paceMs * 2);
+  const answerLimit = mode === 'simulation' ? APPOINTMENT_SIMULATION_ANSWER_MS : appointmentPracticeAnswerMs(config.paceMs);
+
+  function lockAdvanceBriefly() {
+    presentationAdvanceLockRef.current = true;
+    setPresentationAdvanceLocked(true);
+    schedule(() => {
+      presentationAdvanceLockRef.current = false;
+      setPresentationAdvanceLocked(false);
+    }, PRESENTATION_ADVANCE_LOCK_MS);
+  }
 
   function beginRound() {
     personAdvanceRef.current = '';
-    presentationAdvanceLockRef.current = false;
     setPerson(0);
     setFeedback('');
     setLocked(false);
-    setPresentationAdvanceLocked(false);
+    // 연습에서는 시작 버튼 자리에 바로 다음 버튼이 놓여, 두 번째 누름이 친구 1을 넘기지 않게 막는다.
+    if (mode === 'practice') lockAdvanceBriefly();
     setPhase('stimulus');
   }
 
@@ -2796,12 +2821,7 @@ function AppointmentGame({ onFinish, onClose, config, preferences }: GameProps &
     const transitionKey = `${trialIndex}-${person}`;
     if (personAdvanceRef.current === transitionKey) return;
     personAdvanceRef.current = transitionKey;
-    presentationAdvanceLockRef.current = true;
-    setPresentationAdvanceLocked(true);
-    schedule(() => {
-      presentationAdvanceLockRef.current = false;
-      setPresentationAdvanceLocked(false);
-    }, PRESENTATION_ADVANCE_LOCK_MS);
+    lockAdvanceBriefly();
     if (person < 2) setPerson((value) => value + 1);
     else {
       answerResolvedRef.current = false;
@@ -2835,11 +2855,23 @@ function AppointmentGame({ onFinish, onClose, config, preferences }: GameProps &
     return () => window.cancelAnimationFrame(frame);
   }, [isPaused, mode, person, phase, trialIndex]);
 
+  // ‘질문 보기’를 두 번 누른 입력이 첫 보기로 새지 않게 한다. 숫자키와 방향키, 제한시간은 그대로다.
+  // 실전형은 누르지 않아도 넘어가므로 잠그지 않는다.
+  const choicesSettling = mode === 'practice' && presentationAdvanceLocked;
+  function pressChoice(value: string) {
+    if (mode === 'practice' && presentationAdvanceLockRef.current) return;
+    choose(value);
+  }
+
   function choose(value: string | null) {
     if (phase !== 'answer' || locked || answerResolvedRef.current) return;
     answerResolvedRef.current = true;
     setLocked(true);
     const ok = value === trial.answer;
+    outcomesRef.current.push({ kind: trial.kind, result: ok ? 'correct' : value === null ? 'timeout' : 'wrong' });
+    const itemLabel = (item: string) => appointmentItemLabel(trial.kind, item);
+    // 요일·메뉴·버스 목록은 값만으로 읽히고, 위치만 칸 이름과 좌표가 필요하다.
+    const factValues = (items: string[]) => trial.kind === 'location' ? items.map(itemLabel) : items;
     const rt = Math.round(responseClock.elapsed());
     const nextCorrect = correct + (ok ? 1 : 0);
     const nextErrors = errors + (ok ? 0 : 1);
@@ -2853,26 +2885,26 @@ function AppointmentGame({ onFinish, onClose, config, preferences }: GameProps &
         ? `${trial.round}라운드 ${trial.questionInRound}번 · ${trial.kind === 'bus' ? '미탑승' : '공통 항목'}`
         : `${trial.round}유형 ${trial.questionInRound}번 · ${trial.kind === 'bus' ? '미탑승' : '공통 항목'}`,
       prompt: trial.title,
-      expected: trial.answer,
-      selected: value ?? '응답 없음',
-      explanation: ok ? '세 사람의 조건을 정확히 적용했습니다.' : value === null ? '응답 제한시간이 끝났습니다.' : trial.kind === 'bus' ? `선택한 ${value}번은 제시 정보에 등장했습니다.` : `선택한 ${value}은(는) 세 사람 모두에게 공통되지 않습니다.`,
+      expected: itemLabel(trial.answer),
+      selected: value === null ? '응답 없음' : itemLabel(value),
+      explanation: ok ? '세 사람의 조건을 정확히 적용했습니다.' : value === null ? '응답 제한시간이 끝났습니다.' : trial.kind === 'bus' ? `선택한 ${value}번은 제시 정보에 등장했습니다.` : `선택한 ${withTopicParticle(itemLabel(value))} 세 사람 모두에게 나온 항목이 아닙니다.`,
       rtMs: rt,
       facts: {
         라운드: `${trial.round} · ${trial.roundLabel}`,
-        유형: trial.kind === 'bus' ? '아무도 이용하지 않은 항목' : '세 사람 공통 항목',
-        첫번째사람: trial.people[0],
-        두번째사람: trial.people[1],
-        세번째사람: trial.people[2],
-        선택지: trial.choices,
+        첫번째사람: factValues(trial.people[0]),
+        두번째사람: factValues(trial.people[1]),
+        세번째사람: factValues(trial.people[2]),
+        // 규칙은 제목에 있고 요일 7개와 지도 16칸은 늘 같아서 남기지 않는다. 40문항이 모두 저장 한도 안에 들어가게 한다.
+        ...(trial.kind === 'food' || trial.kind === 'bus' ? { 선택지: trial.choices } : {}),
       },
     }));
     setCorrect(nextCorrect);
     setErrors(nextErrors);
     setRts(nextRts);
-    setFeedback(value === null ? '시간 초과' : ok ? '정답' : `정답은 ${trial.answer}`);
+    setFeedback(value === null ? '시간 초과' : ok ? '정답' : `정답은 ${itemLabel(trial.answer)}`);
     schedule(() => {
       if (trialIndex === trials.length - 1) {
-        onFinish(resultFor('appointment', nextCorrect, trials.length, nextRts, nextErrors, { completedRounds: selectedRounds.length }, compactReviewPayload('appointment', reviewAttemptsRef.current)));
+        onFinish(resultFor('appointment', nextCorrect, trials.length, nextRts, nextErrors, { completedRounds: selectedRounds.length, ...appointmentOutcomeDetail(outcomesRef.current) }, compactReviewPayload('appointment', reviewAttemptsRef.current)));
         return;
       }
       const nextIndex = trialIndex + 1;
@@ -2900,20 +2932,11 @@ function AppointmentGame({ onFinish, onClose, config, preferences }: GameProps &
 
   const helper = mode === 'simulation'
     ? `${trial.round}라운드 · ${trial.roundLabel} · ${trial.questionInRound}/${trial.questionsInRound}`
-    : `${trial.kind === 'bus' ? '본 번호를 누적해 선택지에서 제외하세요.' : '첫 두 사람의 교집합만 남겨 셋째와 비교하세요.'}${trial.kind === 'location' ? ' 위치는 마우스로 선택합니다.' : ' 숫자키로도 응답할 수 있습니다.'}`;
-  const appointmentItemLabel = (value: string) => {
-    if (trial.kind === 'location') {
-      const index = APPOINTMENT_LOCATIONS.indexOf(value);
-      return index >= 0 ? `${Math.floor(index / 4) + 1}행 ${(index % 4) + 1}열` : value;
-    }
-    if (trial.kind === 'day') return `${value}요일`;
-    if (trial.kind === 'bus') return `${value}번`;
-    return value;
-  };
+    : `${trial.kind === 'bus' ? '본 번호를 누적해 선택지에서 제외하세요.' : '첫 두 사람의 교집합만 남겨 셋째와 비교하세요.'}${trial.kind === 'location' ? ' 방향키와 Enter로도 고를 수 있습니다.' : ' 숫자키나 방향키로도 고를 수 있습니다.'}`;
   const statusMessage = phase === 'roundIntro'
     ? `${trial.round}라운드 준비`
     : phase === 'stimulus'
-      ? `${personNames[person]} 정보. ${trial.people[person].map(appointmentItemLabel).join(', ')}`
+      ? `${personNames[person]} 정보. ${trial.people[person].map((value) => appointmentItemLabel(trial.kind, value)).join(', ')}`
       : `정답 선택 중. ${trial.title}`;
 
   return (
@@ -2921,9 +2944,9 @@ function AppointmentGame({ onFinish, onClose, config, preferences }: GameProps &
       <div className="appointment-shell" ref={phaseContainerRef}>
         {mode === 'practice' && <AppointmentRoundRail currentRound={trial.round} selectedRounds={selectedRounds} />}
         {mode === 'simulation' && <div className="appointment-question-progress" role="status" aria-label={`${trial.round}라운드 ${trial.roundLabel}, ${trial.questionInRound}번 문항, ${trial.questionsInRound - trial.questionInRound}문항 남음`}><span><small>{trial.round}라운드 · {trial.roundLabel}</small><b>{trial.questionInRound}</b></span><span><small>남은 문항</small><b>{trial.questionsInRound - trial.questionInRound}</b></span></div>}
-        {phase === 'roundIntro' && <section className="appointment-round-intro" tabIndex={-1} aria-labelledby="appointment-round-title"><span>ROUND {trial.round} / 4</span><h3 id="appointment-round-title">{trial.roundLabel}</h3><p>{trial.title}</p><div><b>{trial.kind === 'bus' ? '제외 규칙' : '공통 규칙'}</b><small>{trial.kind === 'bus' ? '세 사람에게 한 번도 나오지 않은 번호' : '첫 사람 → 둘째 → 셋째의 교집합'}</small></div>{mode === 'practice' ? <button type="button" className="single-action" onClick={beginRound}>이 라운드 시작 <i>→</i></button> : <p className="auto-next">잠시 후 자동으로 시작합니다.</p>}</section>}
+        {phase === 'roundIntro' && <section className="appointment-round-intro" tabIndex={-1} aria-labelledby="appointment-round-title"><span>{selectedRounds.length === APPOINTMENT_ROUNDS.length ? `ROUND ${trial.round} / 4` : `ROUND ${trial.round} · 선택한 ${selectedRounds.length}개 중 ${selectedRounds.indexOf(trial.kind) + 1}번째`}</span><h3 id="appointment-round-title">{trial.roundLabel}</h3><p>{trial.title}</p><div><b>{trial.kind === 'bus' ? '제외 규칙' : '공통 규칙'}</b><small>{trial.kind === 'bus' ? '세 사람에게 한 번도 나오지 않은 번호' : '첫 사람 → 둘째 → 셋째의 교집합'}</small></div>{mode === 'practice' ? <button type="button" className="single-action" onClick={beginRound}>이 라운드 시작 <i>→</i></button> : <p className="auto-next">잠시 후 자동으로 시작합니다.</p>}</section>}
         {phase === 'stimulus' && <section className="appointment-stimulus" tabIndex={-1}>{guidedPacing ? <p className="guided-pacing-note" role="status">음성 안내 직접 진행 중 · 제한시간 없음</p> : <DeadlineBar key={`${trialIndex}-${person}`} duration={presentationMs} label={`${personNames[person]} 정보 제시시간`} />}<div className="appointment-phase-meta"><span>{mode === 'simulation' ? `${trial.round}라운드 · ${personNames[person]}` : personNames[person]}</span><b>{person + 1} / 3</b><small>{trial.questionInRound} / {trial.questionsInRound}문항</small></div><h3>{trial.kind === 'bus' ? '이 친구가 이용한 버스를 기억하세요' : '이 친구가 고른 항목을 기억하세요'}</h3><PersonMemory trial={trial} person={person} />{mode === 'practice' ? <button type="button" className="single-action" aria-disabled={presentationAdvanceLocked} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={nextPerson}>{guidedPacing ? '내용을 들었어요 · ' : ''}{person < 2 ? '다음 친구' : '질문 보기'} <i>→</i></button> : <p className="auto-next">제시시간이 끝나면 자동으로 이동합니다.</p>}</section>}
-        {phase === 'answer' && <section className="appointment-question" tabIndex={-1}>{guidedPacing ? <p className="guided-pacing-note" role="status">음성 안내 직접 진행 중 · 응답 제한시간 없음</p> : <DeadlineBar key={`${trialIndex}-answer`} duration={answerLimit} label="응답 제한시간" active={!locked} />}<div className="appointment-phase-meta"><span>{trial.kind === 'bus' ? '한 번도 안 나온 것' : '세 사람의 공통 항목'}</span><b>{mode === 'simulation' ? `${trial.round}R` : 'QUESTION'}</b><small>{trial.questionInRound} / {trial.questionsInRound}문항</small></div><h3>{trial.title}</h3><AppointmentChoices trial={trial} locked={locked} showNumberShortcuts={mode === 'practice'} onChoose={choose} /></section>}
+        {phase === 'answer' && <section className="appointment-question" tabIndex={-1}>{guidedPacing ? <p className="guided-pacing-note" role="status">음성 안내 직접 진행 중 · 응답 제한시간 없음</p> : <DeadlineBar key={`${trialIndex}-answer`} duration={answerLimit} label="응답 제한시간" active={!locked} />}<div className="appointment-phase-meta"><span>{trial.kind === 'bus' ? '한 번도 안 나온 것' : '세 사람의 공통 항목'}</span><b>{mode === 'simulation' ? `${trial.round}R` : 'QUESTION'}</b><small>{trial.questionInRound} / {trial.questionsInRound}문항</small></div><h3>{trial.title}</h3><AppointmentChoices trial={trial} locked={locked} settling={choicesSettling} showNumberShortcuts={mode === 'practice'} onChoose={pressChoice} /></section>}
       </div>
     </GameFrame>
   );

@@ -558,12 +558,15 @@ test('약속 정하기는 답을 고른 즉시 표시 타이머도 멈춘다', a
   }
   await workspace.getByRole('button', { name: '이 라운드 시작' }).click();
   for (let person = 0; person < 3; person += 1) {
-    if (person > 0) await page.clock.runFor(350);
+    // 이전에는 첫 친구에 잠금이 없어 person > 0일 때만 흘렸다. 라운드 시작에도 320ms 입력 잠금이 생겼다.
+    await page.clock.runFor(350);
     const next = workspace.locator('.appointment-stimulus .single-action');
     await expect.poll(() => next.getAttribute('aria-disabled')).toBe('false');
     await next.click();
   }
   const deadline = workspace.locator('.appointment-question .time-strip');
+  // 답안 화면도 처음 320ms는 버튼 입력을 받지 않는다. 표시 타이머는 그동안에도 흐른다.
+  await page.clock.runFor(350);
   const runningRemaining = Number(await deadline.getAttribute('aria-valuenow'));
   await workspace.locator('.appointment-choice-grid button').first().click();
   await expect(deadline).toHaveAttribute('data-deadline-active', 'false');
@@ -593,6 +596,7 @@ test('약속·개수·N-back 단계 전환은 이전 내부 스크롤 위치를 
   await workspace.getByRole('button', { name: '이 라운드 시작' }).click();
   const nextFriend = workspace.locator('.appointment-stimulus .single-action');
   await expect(nextFriend).toBeVisible();
+  await expect(nextFriend).toHaveAttribute('aria-disabled', 'false');
   let body = await forceWorkspaceScroll(workspace);
   await nextFriend.evaluate((button: HTMLButtonElement) => button.click());
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0);
