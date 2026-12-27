@@ -58,7 +58,7 @@ import { rotationGuideExamples, rotationGuideTips, type RotationGuideExample } f
 import { normalizeGlyphMnemonic, normalizeGlyphMnemonics } from '../lib/glyph-mnemonics';
 import { buildRpsTrials, summarizeRpsRounds, type RpsChoice, type RpsFocus, type RpsOutcome } from '../lib/rps-game';
 import { MOUSE_DECISION_OPTIONS, buildMouseTrials, type MouseLoad } from '../lib/mouse-game';
-import { COUNT_WORD_PAIRS, buildCountTrials, type CountFocus } from '../lib/count-game';
+import { buildCountTrials, layoutCountTrial, type CountFocus, type CountToken } from '../lib/count-game';
 import {
   APPOINTMENT_FOODS,
   APPOINTMENT_KIND_ORDER,
@@ -135,7 +135,7 @@ const reviewAdvice: Record<GameId, string> = {
   potion: '직전 결과 하나보다 같은 조합의 누적 비율을 기준으로 판단하세요.',
   nback: '도형의 한 글자 이름을 소리 없이 갱신하며 2칸·3칸 큐를 분리하세요.',
   number: '현재 숫자를 누르기 전에 다음 숫자 위치를 먼저 찾고 예외 규칙을 끝까지 유지하세요.',
-  count: '글자 크기와 뜻을 읽지 말고 좌우의 밀도와 빈 공간 비율만 비교하세요.',
+  count: '글자 크기, 뜻, 빽빽한 정도에 끌리지 말고 좌우에 단어가 몇 개쯤인지 구역을 나눠 어림하세요.',
   mouse: '생쥐 위치와 고양이 위치를 같은 6×6 좌표로 겹쳐 보고, 판단과 확신을 분리하세요.',
 };
 const GLYPH_NAME_STORAGE_KEY = 'nineflow-glyph-mnemonics-v1';
@@ -364,17 +364,6 @@ function newSessionSeed() {
 function newSessionResultId(gameId: GameId) {
   const randomId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   return `${gameId}-${randomId}`;
-}
-
-function seededShuffle<T>(items: readonly T[], seed: number) {
-  const next = [...items];
-  let state = seed || 1;
-  const random = () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
-  for (let index = next.length - 1; index > 0; index -= 1) {
-    const swap = Math.floor(random() * (index + 1));
-    [next[index], next[swap]] = [next[swap], next[index]];
-  }
-  return next;
 }
 
 function resultFor(gameId: GameId, correct: number, total: number, rts: number[], errors: number, detail?: Record<string, number | string>, review?: SessionResult['review']): RawResult {
@@ -1331,7 +1320,7 @@ const focusedOptionSets: Partial<Record<GameId, { title: string; description: st
     title: '개수 차이', description: '큰 차이부터 익히거나 비슷한 개수만 집중 비교합니다.',
     options: [
       { value: 'progressive', label: '점진 상승', description: '명확한 차이 → 근소한 차이' },
-      { value: 'foundation', label: '기초', description: '큰 차이·낮은 밀도' },
+      { value: 'foundation', label: '기초', description: '큰 차이, 적은 개수' },
       { value: 'precision', label: '정밀', description: '2~4개 차이 집중' },
     ],
   },
@@ -1459,10 +1448,11 @@ function SimulationPreset({ gameId }: { gameId: GameId }) {
         <div><dt>{spec.paceLabel}</dt><dd>{formatPace(config.paceMs)}</dd></div>
         <div><dt>공개 진행 순서</dt><dd>{publicFlow}</dd></div>
         <div><dt>자료상 시간</dt><dd>{publicDuration}</dd></div>
-        {gameId === 'count' && <div><dt>훈련용 응답 제한</dt><dd>{formatPace(Math.max(2500, config.paceMs * 3))}</dd></div>}
+        {gameId === 'count' && <><div><dt>훈련용 응답 제한</dt><dd>{formatPace(Math.max(2500, config.paceMs * 3))}</dd></div><div><dt>이 연습 길이</dt><dd>답하는 속도에 따라 약 1분 30초~3분 30초</dd></div></>}
         {gameId === 'mouse' && <><div><dt>색별 판단</dt><dd>{config.quantity * 2}회 · 라운드마다 빨강·파랑 각 1회</dd></div><div><dt>훈련용 중간 제시</dt><dd>빈칸 {MOUSE_BLANK_MS / 1000}초 · 고양이 {MOUSE_CATS_MS / 1000}초 · 색 {MOUSE_HIGHLIGHT_MS / 1000}초</dd></div><div><dt>훈련용 응답 제한</dt><dd>색마다 {formatPace(Math.max(4000, config.paceMs * 4))}</dd></div></>}
         <div><dt>도움 표시</dt><dd>{gameId === 'potion' ? '해설 숨김 · 학습에 필요한 제조 결과 표시' : gameId === 'rps' ? '해설 숨김, 정오 신호 표시' : gameId === 'count' || gameId === 'mouse' ? '해설 숨김 · 정오 신호 표시' : '숨김'}</dd></div>
       </dl>
+      {gameId === 'count' && <p>화면 낭독기를 쓰신다면 1초 안에 단어를 다 듣기 어렵습니다. 연습 모드에서 ‘시간 제한 없이 연습’을 켜고 풀어 주세요.</p>}
       {gameId === 'path' && <p>2023 개발사 영상은 경로가 맞더라도 목표보다 많은 울타리를 쓰면 감점된다고 설명합니다. 비공개 감점식은 흉내 내지 않고 경로 성공과 목표 울타리 일치를 별도 기록하며, 클릭 제한 대신 전체 조작 수를 남깁니다.</p>}
       <p>공개된 라운드·판정·조작 순서를 유지합니다. 공개 튜토리얼 화면에서 확인한 분량은 이 버전의 연습 프로필에만 적용하며 현행 기업 초대의 총문항을 보장하지 않습니다. 그 밖의 공개되지 않은 수량·시간·채점식은 독립 훈련값이며 JOBDA 공식 모의검사나 동일 문항을 뜻하지 않습니다.</p>
     </section>
@@ -3854,8 +3844,10 @@ function NumberGame({ onFinish, onClose, config }: GameProps & { config: Practic
 }
 
 const COUNT_BLANK_MS = 350;
-function CountCloud({ word, count, offset }: { word: string; count: number; offset: number }) {
-  return <div className="word-cloud">{Array.from({ length: count }, (_, index) => <span key={index} style={{ left: `clamp(1em, ${6 + ((index * 37 + offset * 11) % 82)}%, calc(100% - 1em))`, top: `clamp(.75em, ${7 + ((index * 29 + offset * 17) % 82)}%, calc(100% - .75em))`, fontSize: `${11 + ((index * 7 + offset) % 5) * 3}px`, fontWeight: 500 + ((index + offset) % 3) * 150 }}>{word}</span>)}</div>;
+// 화면 크기를 아직 못 쟀을 때만 쓰는 단어판 한쪽 크기.
+const COUNT_CLOUD_FALLBACK = { width: 300, height: 300 };
+function CountCloud({ word, tokens, hidden }: { word: string; tokens: CountToken[]; hidden: boolean }) {
+  return <div className="word-cloud" style={hidden ? { visibility: 'hidden' } : undefined}>{tokens.map((token, index) => <span key={index} style={{ left: `clamp(1em, ${token.x.toFixed(2)}%, calc(100% - 1em))`, top: `clamp(.75em, ${token.y.toFixed(2)}%, calc(100% - .75em))`, fontSize: `${token.fontSize.toFixed(1)}px`, fontWeight: token.fontWeight }}>{word}</span>)}</div>;
 }
 
 function CountGame({ onFinish, onClose, config }: GameProps & { config: PracticeConfig }) {
@@ -3877,7 +3869,17 @@ function CountGame({ onFinish, onClose, config }: GameProps & { config: Practice
   const reviewAttemptsRef = useRef<GenericReviewAttempt[]>([]);
   const countStageRef = useRef<HTMLDivElement>(null);
   const schedule = useManagedTimeout();
-  const spec = specs[round]; const pair = seededShuffle(COUNT_WORD_PAIRS, seed + round)[0];
+  const [cloudSize, setCloudSize] = useState(COUNT_CLOUD_FALLBACK);
+  const spec = specs[round]; const pair = [spec.leftStyle.word, spec.rightStyle.word];
+  const layout = useMemo(() => layoutCountTrial(spec, cloudSize.width, cloudSize.height), [cloudSize, spec]);
+  // 단어가 보이기 전에 단어판 크기를 재서 겹치지 않는 자리와 글자 크기를 정한다.
+  useLayoutEffect(() => {
+    if (phase !== 'show') return;
+    const cloud = countStageRef.current?.querySelector<HTMLElement>('.word-cloud');
+    if (!cloud || cloud.clientWidth === 0 || cloud.clientHeight === 0) return;
+    const next = { width: cloud.clientWidth, height: cloud.clientHeight };
+    setCloudSize((current) => current.width === next.width && current.height === next.height ? current : next);
+  }, [phase, round]);
   const answerLimit = Math.max(2500, config.paceMs * 3);
 
   function beginCountAnswer() {
@@ -3929,7 +3931,7 @@ function CountGame({ onFinish, onClose, config }: GameProps & { config: Practice
       prompt: `왼쪽 ${pair[0]} · 오른쪽 ${pair[1]}`,
       expected: `${target === 'left' ? '왼쪽' : '오른쪽'} (${Math.max(spec.left, spec.right)}개)`,
       selected: side === null ? '응답 없음' : side === 'left' ? '왼쪽' : '오른쪽',
-      explanation: ok ? `실제 개수 ${spec.left} 대 ${spec.right}를 정확히 비교했습니다.` : side === null ? '응답 제한시간 안에 선택하지 못했습니다.' : `실제 개수는 왼쪽 ${spec.left}개, 오른쪽 ${spec.right}개였습니다.`,
+      explanation: ok ? `왼쪽 ${spec.left}개, 오른쪽 ${spec.right}개를 정확히 비교했습니다.` : side === null ? '응답 제한시간 안에 선택하지 못했습니다.' : `실제 개수는 왼쪽 ${spec.left}개, 오른쪽 ${spec.right}개였습니다.${spec.sizeMisleads ? ' 적은 쪽 글자가 더 크게 나온 문항입니다.' : spec.densityMisleads ? ' 적은 쪽이 더 빽빽하게 모인 문항입니다.' : ''}`,
       rtMs: rt,
       facts: { 왼쪽개수: spec.left, 오른쪽개수: spec.right, 차이: Math.abs(spec.left - spec.right) },
     }));
@@ -3951,7 +3953,7 @@ function CountGame({ onFinish, onClose, config }: GameProps & { config: Practice
   const rightTokens = Array.from({ length: spec.right }, () => pair[1]).join(' ');
   const accessiblePhaseMessage = phase === 'show' ? `왼쪽 자극: ${leftTokens}. 오른쪽 자극: ${rightTokens}.` : phaseMessage;
   return <GameFrame gameId="count" current={round + 1} total={specs.length} helper={phaseMessage} feedback={feedback} statusMessage={accessiblePhaseMessage} bodyFocusable onClose={onClose}>
-    <div className="count-stage-shell" ref={countStageRef}><div className="stage-sequence" aria-label={`현재 ${phaseMessage}`}><span className={phase === 'blank' ? 'active' : 'done'}>준비</span><span className={phase === 'show' ? 'active' : phase === 'answer' ? 'done' : ''}>제시</span><span className={phase === 'answer' ? 'active' : ''}>응답</span></div>{phase === 'blank' ? <div className="count-fixation" aria-label="다음 문제 준비">＋</div> : <div className={`count-wrap phase-${phase}`}>{guidedPacing && (phase === 'show' || phase === 'answer') ? <p className="guided-pacing-note" role="status">음성 안내 직접 진행 중 · {phase === 'show' ? '제시' : '응답'} 제한시간 없음</p> : (phase === 'show' || phase === 'answer') && <DeadlineBar key={`${round}-${phase}`} duration={phase === 'show' ? config.paceMs : answerLimit} label={phase === 'show' ? '단어 제시시간' : '응답 제한시간'} active={!locked} />}<div className="count-board"><button disabled={phase !== 'answer' || locked} aria-label={phase === 'show' ? `왼쪽 자극: ${leftTokens}` : '왼쪽 선택'} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={() => choose('left')}>{phase === 'show' ? <CountCloud word={pair[0]} count={spec.left} offset={round} /> : <div className="count-hidden">?</div>}<span>{phase === 'answer' ? '← 왼쪽' : ' '}</span></button><i /><button disabled={phase !== 'answer' || locked} aria-label={phase === 'show' ? `오른쪽 자극: ${rightTokens}` : '오른쪽 선택'} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={() => choose('right')}>{phase === 'show' ? <CountCloud word={pair[1]} count={spec.right} offset={round + 3} /> : <div className="count-hidden">?</div>}<span>{phase === 'answer' ? '오른쪽 →' : ' '}</span></button></div>{phase === 'show' && guidedPacing && <button type="button" className="single-action accessible-next-action" onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={beginCountAnswer}>내용을 들었어요 · 응답으로 이동 <i>→</i></button>}</div>}</div>
+    <div className="count-stage-shell" ref={countStageRef}><div className="stage-sequence" aria-label={`현재 ${phaseMessage}`}><span className={phase === 'blank' ? 'active' : 'done'}>준비</span><span className={phase === 'show' ? 'active' : phase === 'answer' ? 'done' : ''}>제시</span><span className={phase === 'answer' ? 'active' : ''}>응답</span></div>{phase === 'blank' ? <div className="count-fixation" aria-label="다음 문제 준비">＋</div> : <div className={`count-wrap phase-${phase}`}>{guidedPacing && (phase === 'show' || phase === 'answer') ? <p className="guided-pacing-note" role="status">시간 제한 없이 연습 중, {phase === 'show' ? '제시' : '응답'} 제한시간 없음</p> : (phase === 'show' || phase === 'answer') && <DeadlineBar key={`${round}-${phase}`} duration={phase === 'show' ? config.paceMs : answerLimit} label={phase === 'show' ? '단어 제시시간' : '응답 제한시간'} active={!locked} />}<div className="count-board"><button disabled={phase !== 'answer' || locked} aria-label={phase === 'show' ? `왼쪽 자극: ${leftTokens}` : '왼쪽 선택'} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={() => choose('left')}>{phase === 'show' ? <CountCloud word={pair[0]} tokens={layout.left} hidden={isPaused} /> : <div className="count-hidden">?</div>}<span>{phase === 'answer' ? '← 왼쪽' : ' '}</span></button><i /><button disabled={phase !== 'answer' || locked} aria-label={phase === 'show' ? `오른쪽 자극: ${rightTokens}` : '오른쪽 선택'} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={() => choose('right')}>{phase === 'show' ? <CountCloud word={pair[1]} tokens={layout.right} hidden={isPaused} /> : <div className="count-hidden">?</div>}<span>{phase === 'answer' ? '오른쪽 →' : ' '}</span></button></div>{phase === 'show' && guidedPacing && <button type="button" className="single-action accessible-next-action" onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }} onClick={beginCountAnswer}>내용을 들었어요 · 응답으로 이동 <i>→</i></button>}</div>}</div>
   </GameFrame>;
 }
 

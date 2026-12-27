@@ -145,8 +145,8 @@ export const reviewErrorCatalog: Record<GameId, Record<string, ReviewErrorMeta>>
     timeout: { label: '시간 초과', tip: '정확한 순서를 유지한 채 제한시간을 단계적으로 줄이세요.' },
   },
   count: {
-    'count-side': { label: '더 적은 쪽 선택', tip: '단어를 읽지 말고 빈 공간과 밀도를 비교하고, 차이가 작으면 구역별로 세세요.' },
-    timeout: { label: '응답 누락', tip: '중앙 시야를 유지하며 좌우 전체 밀도를 먼저 비교하세요.' },
+    'count-side': { label: '더 적은 쪽 선택', tip: '글자가 크거나 빽빽하게 모인 쪽이 꼭 더 많은 건 아닙니다. 좌우를 위아래 두세 구역으로 나눠 단어가 몇 개쯤인지 어림하세요.' },
+    timeout: { label: '응답 누락', tip: '가운데를 보면서 좌우를 한 번씩 훑고, 단어가 사라지면 더 많아 보인 쪽을 바로 고르세요.' },
   },
   mouse: {
     'mouse-miss': { label: '생쥐가 있던 칸 놓침', tip: '생쥐 위치와 대상 고양이 위치를 같은 6×6 좌표에 겹쳐 보세요.' },
