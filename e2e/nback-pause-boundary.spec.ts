@@ -44,6 +44,8 @@ test('N-back 빠른 이동은 일시정지 잔여시간과 겹친 만료 콜백�
   }
 
   const answerCorrectly = async () => {
+    // 새 도형 뒤 150ms 안의 입력은 앞 문항에 늦게 누른 것으로 보고 받지 않는다.
+    await page.clock.runFor(200);
     const label = await glyph.getAttribute('aria-label');
     expect(label).toBeTruthy();
     glyphHistory.push(label!);

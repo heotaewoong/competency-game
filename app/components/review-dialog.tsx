@@ -241,7 +241,7 @@ function NBackAttemptBoard({ attempt }: { attempt: GenericReviewAttempt }) {
 }
 
 function GenericAttemptPanel({ attempt, gameId }: { attempt: GenericReviewAttempt; gameId: GameId }) {
-  const visibleFacts = attempt.facts ? Object.entries(attempt.facts).filter(([label]) => !['최근도형ID', '최근도형명', '비교유형'].includes(label)) : [];
+  const visibleFacts = attempt.facts ? Object.entries(attempt.facts).filter(([label]) => !['최근도형ID', '최근도형명', '비교유형', '고양이칸', '고양이색', '생쥐위치'].includes(label)) : [];
   return (
     <section className="generic-attempt-review" aria-label="문항 복습 상세">
       <header><span>{attempt.title}</span><h4>{attempt.prompt}</h4><p>{attempt.explanation}</p></header>

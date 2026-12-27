@@ -3220,7 +3220,7 @@ for (const textScale of ['standard', 'large'] as const) {
           expect(snapshot.task).toBe('2·3-back · 비교 판단');
           expect(snapshot.lag).toBe('현재 N을 N-2·N-3과 비교');
           expect(snapshot.names).toEqual(first!.names);
-          expect(snapshot.guidance).toBe('시간 제한 없이 연습 중 · 기억·응답 후 직접 다음 도형으로 이동하세요');
+          expect(snapshot.guidance).toBe('시간 제한 없이 연습 중 · 기억하거나 답한 뒤 Enter 또는 버튼으로 넘어가세요');
           expect(snapshot.glyph).not.toBeNull();
           expect(snapshot.names).toHaveLength(2);
           expect(snapshot.names[0]).toBe(snapshot.glyph!.label);

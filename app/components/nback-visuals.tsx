@@ -31,7 +31,7 @@ export function NBackIntroDiagram({ task }: { task: NBackTask }) {
         { label: 'NOW', variant: 3, target: false, current: true },
       ];
   const answer = isN23 ? '예시 정답 · 3번째 전' : '예시 정답 · 2번째 전';
-  const description = isN23 ? '현재 도형을 N-2와 N-3에 각각 비교합니다.' : '현재 도형을 N-2 하나와 비교합니다.';
+  const description = isN23 ? '현재 도형을 N-2와 N-3에 각각 비교합니다. ← 2번째 전, → 3번째 전, Space 둘 다 다름' : '현재 도형을 N-2 하나와 비교합니다. ← 2번째 전, Space 다름';
 
   return (
     <section className="nback-intro-diagram" aria-label={`${isN23 ? '2·3-back' : '2-back'} 예시. ${description} ${answer}`}>
@@ -82,9 +82,9 @@ export function NBackSimulationDiagram() {
     <section className="nback-simulation-diagram" aria-label="실전형 연습은 1라운드 2-back 다음 2라운드 2·3-back 순서로 진행됩니다. 라운드가 바뀌면 기억 칸을 새로 채웁니다.">
       <header><span>실전형 진행 지도</span><b>2-back을 마치면 기억 칸을 초기화하고 2·3-back으로 전환합니다.</b></header>
       <div>
-        <article><header><span>ROUND 1</span><b>2-BACK</b></header><NBackRoundLane task="n2" /><p>N-2와 현재 N을 비교</p></article>
+        <article><header><span>ROUND 1</span><b>2-BACK</b></header><NBackRoundLane task="n2" /><p>N-2와 현재 N을 비교. ← 같음, Space 다름</p></article>
         <i aria-hidden="true">→</i>
-        <article><header><span>ROUND 2</span><b>2·3-BACK</b></header><NBackRoundLane task="n23" /><p>N-2·N-3과 현재 N을 각각 비교</p></article>
+        <article><header><span>ROUND 2</span><b>2·3-BACK</b></header><NBackRoundLane task="n23" /><p>N-2·N-3과 현재 N을 각각 비교. ← 2번째 전, → 3번째 전, Space 둘 다 다름</p></article>
       </div>
       <footer><b>라운드 전환</b><span>앞 라운드 도형은 이어서 기억하지 않습니다.</span></footer>
     </section>

@@ -15,6 +15,7 @@ import { RuleCheck } from './rule-check';
 import { ReadinessCenter, currentAccessibilityProfile, type SavedReadinessSummary } from './readiness-center';
 import { games, getGame, type GameId, type SessionResult } from '../lib/game-data';
 import {
+  NBACK_LATE_PRESS_GUARD_MS,
   NBACK_GROUP_COUNT,
   NBACK_SIMULATION_N2_PROBLEM_COUNT,
   NBACK_SIMULATION_N23_PROBLEM_COUNT,
@@ -57,7 +58,7 @@ import {
 import { rotationGuideExamples, rotationGuideTips, type RotationGuideExample } from '../lib/rotation-guide';
 import { normalizeGlyphMnemonic, normalizeGlyphMnemonics } from '../lib/glyph-mnemonics';
 import { buildRpsTrials, type RpsChoice, type RpsFocus } from '../lib/rps-game';
-import { MOUSE_DECISION_OPTIONS, buildMouseTrials, type MouseLoad } from '../lib/mouse-game';
+import { MOUSE_DECISION_OPTIONS, buildMouseTrials, mouseConfidenceAdvice, summarizeMouseDecisions, type MouseDecisionRecord, type MouseLoad } from '../lib/mouse-game';
 import { COUNT_WORD_PAIRS, buildCountTrials, type CountFocus } from '../lib/count-game';
 import {
   APPOINTMENT_FOODS,
@@ -1354,7 +1355,7 @@ const focusedOptionSets: Partial<Record<GameId, { title: string; description: st
     ],
   },
   mouse: {
-    title: '기억 부하', description: '생쥐·고양이 수를 선택해 위치 기억과 확신 판단을 분리 훈련합니다.',
+    title: '기억 부하', description: '생쥐·고양이 수를 선택해 위치 기억과 확신도 고르기를 함께 연습합니다.',
     options: [
       { value: 'progressive', label: '점진 상승', description: '6개에서 10개까지 증가' },
       { value: 'foundation', label: '기초', description: '6~7개 위치' },
@@ -1935,7 +1936,18 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
     ['평균 확신도', result.detail?.averageConfidence === '—' ? '—' : `${result.detail?.averageConfidence ?? '—'} / 4`],
     ['확신 응답', `${result.detail?.confidenceResponses ?? 0} / ${trialCount}`],
     ['고확신 오답', result.review?.summary.errorCounts['mouse-overconfidence'] ?? 0],
+    // 아래 값은 나중에 추가한 지표라 예전 기록에는 없다.
+    ...(typeof result.detail?.unsureCorrect === 'number' ? [
+      ['맞힌 판단 평균 확신도', result.detail.confidenceWhenCorrect === '—' ? '—' : `${result.detail.confidenceWhenCorrect} / 4`],
+      ['틀린 판단 평균 확신도', result.detail.confidenceWhenWrong === '—' ? '—' : `${result.detail.confidenceWhenWrong} / 4`],
+      ['맞혔는데 불확실', result.detail.unsureCorrect],
+      ['시간 초과', result.detail.timeouts ?? 0],
+      ['답한 것 중 정답률', result.detail.answeredAccuracy ?? '—'],
+      ['정답이 찾았다일 때 맞힌 비율', result.detail.caughtAccuracy ?? '—'],
+      ['정답이 놓쳤다일 때 맞힌 비율', result.detail.missedAccuracy ?? '—'],
+    ] : []),
   ] : [];
+  const mouseAdvice = result.gameId === 'mouse' ? mouseConfidenceAdvice(result.detail) : null;
   const hasReview = hasReviewData(result.review);
   const potionEvidenceTrials = typeof result.detail?.evidenceTrials === 'number' ? result.detail.evidenceTrials : 0;
   const potionEvidenceRate = typeof result.detail?.evidenceDecisionRate === 'string' ? Number.parseInt(result.detail.evidenceDecisionRate, 10) : 0;
@@ -1981,12 +1993,12 @@ function ResultView({ result, mode, storageNotice, onClose, onRestart, onOpenSim
       {result.medianRt > 0 && <aside id="result-time-note" className="result-time-note" aria-label="시간 기록 안내"><p>시간값은 응답·풀이 기록의 중앙값이며 전체 진행시간이 아닙니다. 기기·화면·입력 방식에 영향을 받으니 비슷한 환경에서 비교하세요. 기기 지연은 따로 보정하지 않습니다.</p></aside>}
       {numberDetail.length === 0 && <aside id="result-consistency-note" className="result-time-note" aria-label="일관성 안내"><p>{consistency.note}</p></aside>}
       {rotationDetail.length > 0 && <aside className="rotation-result-detail" aria-label="도형 회전 상세 결과"><b>도형 회전 상세</b><dl>{rotationDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>조작 효율은 정답 문제의 최소 단계 수를 회전·반전·지움·초기화에 실제 사용한 조작 수로 나눈 연습 지표입니다.</p></aside>}
-      {nbackDetail.length > 0 && <aside className="rotation-result-detail nback-result-detail" aria-label="도형 순서 상세 결과"><b>도형 순서 상세</b><dl>{nbackDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>정확도는 선택한 기억 간격과 응답 유형별 채점 문항을 기준으로 계산합니다.</p></aside>}
+      {nbackDetail.length > 0 && <aside className="rotation-result-detail nback-result-detail" aria-label="도형 순서 상세 결과"><b>도형 순서 상세</b><dl>{nbackDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>{result.detail?.nbackTask === 'n2' ? '정확도는 응답 유형별 채점 문항을 기준으로 계산합니다.' : '2번째 전 정확도와 다름 판단 정확도는 이번에 푼 라운드를 모두 합친 값입니다. 2번째 전과 3번째 전이 둘 다 같은 문제는 정답이 둘이 되므로 내지 않습니다.'}</p></aside>}
       {potionDetail.length > 0 && <aside className="rotation-result-detail potion-result-detail" aria-label="마법약 판단 상세 결과"><b>판단 품질과 실제 결과를 분리했습니다</b><dl>{potionDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>근거 정렬률은 같은 조합에서 그때까지 더 많이 나온 색을 고른 비율입니다. 아무렇게나 찍으면 50% 안팎입니다. 결과가 확률로 정해지니 근거대로 잘 골라도 실제 색 적중률은 평균 60%를 넘기 어렵고, 빗나간 결과는 판단 오류가 아닙니다.</p></aside>}
       {numberDetail.length > 0 && <aside className="rotation-result-detail" aria-label="숫자 누르기 상세 결과"><b>라운드별로 나눠 봤습니다</b><dl>{numberDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>시간과 일관성은 맞힌 문제만으로 계산합니다. 1R은 한 번, 2R은 열 번 누르니 두 라운드 시간을 서로 비교하지는 마세요.</p></aside>}
       {pathDetail.length > 0 && <aside className="rotation-result-detail path-result-detail" aria-label="길 만들기 상세 결과"><b>첫 제출과 최종 해결을 분리했습니다</b><dl>{pathDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>첫 제출 최대득점률은 첫 확인에서 모든 차량이 도착하고 목표 울타리 수도 맞은 문제만 계산합니다. 연습에서 고쳐 푼 문제는 경로 연결 완료와 수정 후 최대득점에 따로 남깁니다.</p></aside>}
       {appointmentDetail && <aside className="rotation-result-detail appointment-result-detail" aria-label="약속 정하기 상세 결과"><b>유형별로 확인하세요</b><dl>{appointmentDetail.rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>{appointmentDetail.note}</p></aside>}
-      {mouseDetail.length > 0 && <aside className="rotation-result-detail mouse-result-detail" aria-label="고양이 술래잡기 상세 결과"><b>판단과 확신을 함께 확인하세요</b><dl>{mouseDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>확신도가 높은 것 자체는 점수가 아닙니다. 고확신 오답이 있다면 복습에서 해당 위치 판단을 먼저 확인하세요.</p></aside>}
+      {mouseDetail.length > 0 && <aside className="rotation-result-detail mouse-result-detail" aria-label="고양이 술래잡기 상세 결과"><b>판단과 확신을 함께 확인하세요</b><dl>{mouseDetail.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><p>{mouseAdvice ? `${mouseAdvice} ` : ''}둘 중 하나를 고르는 판단이라 찍어도 약 50%는 맞습니다. 확신도 지표는 이 앱이 계산한 값이고, 실제 검사에서 확신도를 점수에 어떻게 쓰는지는 공개되지 않았습니다.</p></aside>}
       {visibilityPauses > 0 && <aside className="result-storage-notice result-comparison-notice" role="status"><b>탭 이탈 {visibilityPauses}회 · 참고용 기록</b><p>다른 탭에 있던 시간은 제외했으며, 공정한 비교를 위해 이 결과는 동일 설정 최고 기록 계산에 포함하지 않습니다.</p></aside>}
       {manualPauses > 0 && <aside className="result-storage-notice result-comparison-notice" role="status"><b>중간에 멈춤 {manualPauses}회 · 참고용 기록</b><p>멈춘 시간은 제외했지만 그동안에도 문제를 생각할 수 있어서, 이 결과는 동일 설정 최고 기록 계산에 포함하지 않습니다.</p></aside>}
       {storageNotice && <aside className="result-storage-notice" role="status"><b>기록 저장 안내</b><p>{storageNotice}</p></aside>}
@@ -3555,7 +3567,7 @@ function NBackGame({ onFinish, onClose, glyphMnemonics, config, preferences }: G
       prompt: `${sequenceLabels.slice(-recentSequence.length).join(' → ')} · ${recentSequence.join(' → ')}`,
        expected: nbackDecisionLabel(currentTrial.answer, currentTrial.task),
        selected: answerRef.current === null ? '응답 없음' : nbackDecisionLabel(answerRef.current, currentTrial.task),
-      explanation: score.correct ? '지정된 기억 간격과 현재 도형을 정확히 비교했습니다.' : score.outcome === 'wrong-lag' ? '일치 여부는 찾았지만 2번째 전과 3번째 전 위치를 바꿔 선택했습니다.' : score.outcome === 'miss' ? '일치하는 표적이 있었지만 둘 다 다름을 선택했습니다.' : score.outcome === 'false-alarm' ? '지정된 위치와 다르지만 일치 응답을 선택했습니다.' : '응답 제한시간 안에 선택하지 못했습니다.',
+      explanation: score.correct ? '지정된 기억 간격과 현재 도형을 정확히 비교했습니다.' : score.outcome === 'wrong-lag' ? '일치 여부는 찾았지만 2번째 전과 3번째 전 위치를 바꿔 선택했습니다.' : score.outcome === 'miss' ? `${currentTrial.answer === 'second' ? '2번째 전' : '3번째 전'} 도형과 같았는데 ‘${nbackDecisionLabel('neither', currentTrial.task)}’을 선택했습니다.` : score.outcome === 'false-alarm' ? '지정된 위치와 다르지만 일치 응답을 선택했습니다.' : '응답 제한시간 안에 선택하지 못했습니다.',
       ...(score.responseTimeMs === null ? {} : { rtMs: score.responseTimeMs }),
       facts: {
         현재도형: glyphMnemonics[currentTrial.variant] || glyphShapeNames[currentTrial.variant],
@@ -3573,7 +3585,7 @@ function NBackGame({ onFinish, onClose, glyphMnemonics, config, preferences }: G
     if (index <= lastCompletedIndexRef.current) return;
     lastCompletedIndexRef.current = index;
     setEarlyAdvancePending(false);
-    const omitted = mode === 'simulation' && !trial.warmup && answerRef.current === null;
+    const omitted = !trial.warmup && answerRef.current === null;
     const score = scoreTrial(trial);
     if (index === trials.length - 1) {
       const nameLabelUsage = nameLabelUsageRef.current;
@@ -3607,7 +3619,8 @@ function NBackGame({ onFinish, onClose, glyphMnemonics, config, preferences }: G
     setIndex((value) => value + 1);
     setSelected(null);
     setFeedback((current) => {
-      if (mode !== 'simulation' || trial.warmup || trials[index + 1]?.round !== trial.round) return '';
+      if (trial.warmup || trials[index + 1]?.round !== trial.round) return '';
+      if (mode === 'practice') return omitted ? `이전 문항: 시간 초과, 정답은 ${nbackDecisionLabel(trial.answer, trial.task)}` : '';
       return omitted ? '이전 문항: 시간 초과' : current === '오답' ? '이전 문항: 오답' : '';
     });
   }, [glyphMnemonics, groups, guidedPacing, index, mode, onFinish, scoreTrial, scoredTotal, trial, trials]);
@@ -3644,6 +3657,8 @@ function NBackGame({ onFinish, onClose, glyphMnemonics, config, preferences }: G
 
   function choose(answer: NBackDecision) {
     if (isPaused || inputSettling || countdown !== null || trial.warmup || index <= lastCompletedIndexRef.current || answerRef.current !== null) return;
+    // 앞 문항에 늦게 누른 입력이다. 직접 넘기는 연습은 inputSettling이 같은 일을 한다.
+    if (!guidedPacing && responseClock.elapsed() < NBACK_LATE_PRESS_GUARD_MS) return;
     answerRef.current = answer;
     responseRef.current = Math.round(responseClock.elapsed());
     setSelected(answer);
@@ -3657,7 +3672,14 @@ function NBackGame({ onFinish, onClose, glyphMnemonics, config, preferences }: G
 
   const onNBackKey = useEffectEvent((event: KeyboardEvent) => {
     const target = event.target instanceof HTMLElement ? event.target : null;
-    if (isPaused || !target?.closest('.game-workspace.game-nback') || target.closest('button') || shouldIgnoreGameShortcut(event)) return;
+    if (isPaused || !target || shouldIgnoreGameShortcut(event)) return;
+    // 답 버튼을 누르면 버튼이 잠기면서 초점이 body로 갈 수 있어 Enter는 body에서도 받는다.
+    if (guidedPacing && event.key === 'Enter' && !target.closest('button') && (target === document.body || target.closest('.game-workspace.game-nback'))) {
+      event.preventDefault();
+      if (!event.repeat && countdown === null && !inputSettling && (trial.warmup || answerRef.current !== null)) finishCurrentTrial();
+      return;
+    }
+    if (!target.closest('.game-workspace.game-nback') || target.closest('button')) return;
     if (!['ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) return;
     event.preventDefault();
     if (event.repeat || countdown !== null || trial.warmup || answerRef.current !== null) return;
@@ -3677,10 +3699,10 @@ function NBackGame({ onFinish, onClose, glyphMnemonics, config, preferences }: G
   const spokenGlyph = mode === 'practice' && showName ? `${glyphShapeNames[trial.variant]}, 암기명 ${glyphMnemonics[trial.variant]}` : glyphShapeNames[trial.variant];
   const roundTransition = countdown !== null && index > 0 && trials[index - 1]?.round !== trial.round;
   const countdownHeading = roundTransition ? `${trial.round}라운드 전환` : mode === 'simulation' ? `${trial.round}라운드 시작` : '연습 시작';
-  const selectedStatus = guidedPacing ? '응답 저장됨. 다음 도형 버튼을 누르세요.' : progression === 'fast' ? '응답 저장됨. 곧 다음 도형으로 이동합니다.' : '응답 저장됨. 고정 간격이 끝나면 다음 도형으로 이동합니다.';
-  const statusMessage = countdown !== null ? `${countdownHeading}. ${countdown}초 뒤 시작합니다.` : trial.warmup ? `현재 도형 ${spokenGlyph}. 입력 없이 기억하세요.${guidedPacing ? ' 기억한 뒤 다음 도형 버튼을 누르세요.' : ''}` : selected ? `현재 도형 ${spokenGlyph}. ${selectedStatus}` : `현재 도형 ${spokenGlyph}. 지금 분류하세요.`;
+  const selectedStatus = guidedPacing ? '응답 저장됨. Enter나 다음 도형 버튼을 누르세요.' : progression === 'fast' ? '응답 저장됨. 곧 다음 도형으로 이동합니다.' : '응답 저장됨. 고정 간격이 끝나면 다음 도형으로 이동합니다.';
+  const statusMessage = countdown !== null ? `${countdownHeading}. ${countdown}초 뒤 시작합니다.` : trial.warmup ? `현재 도형 ${spokenGlyph}. 입력 없이 기억하세요.${guidedPacing ? ' 기억한 뒤 Enter나 다음 도형 버튼을 누르세요.' : ''}` : selected ? `현재 도형 ${spokenGlyph}. ${selectedStatus}` : `현재 도형 ${spokenGlyph}. 지금 분류하세요.`;
   const previousError = mode === 'simulation' && (feedback === '이전 문항: 시간 초과' || feedback === '이전 문항: 오답');
-  const frameFeedback = mode === 'simulation' && feedback ? `${feedback} · ${statusMessage}` : feedback;
+  const frameFeedback = feedback && (mode === 'simulation' || feedback.startsWith('이전 문항')) ? `${feedback} · ${statusMessage}` : feedback;
   const answerClass = (decision: NBackDecision) => {
     const classes = selected === decision ? ['selected'] : [];
     if (mode === 'practice' && selected !== null) {
@@ -3698,7 +3720,7 @@ function NBackGame({ onFinish, onClose, glyphMnemonics, config, preferences }: G
         ) : (
           <>
             <div className="nback-status"><div><span>{roundLabel} · 묶음 {trial.group + 1}</span><b>{taskLabel}{trial.warmup ? ' · 기억 준비' : ' · 비교 판단'}</b></div>{previousError && <span className="answer-signal is-error" data-feedback-tone="error" aria-label={`이전 문항 결과: ${feedback === '이전 문항: 오답' ? '오답' : '시간 초과'}`}><i aria-hidden="true" />{feedback}</span>}{mode === 'practice' && <button type="button" onClick={(event) => { toggleNameLabels(); restoreGameShortcutFocus(event.currentTarget); }}>이름표 {showName ? '숨기기' : '보기'}</button>}</div>
-            {guidedPacing ? <p className="guided-pacing-note" role="status">시간 제한 없이 연습 중 · 기억·응답 후 직접 다음 도형으로 이동하세요</p> : <DeadlineBar key={`deadline-${trial.id}`} duration={paceMs} label="도형 제시시간" className="nback-time" active={!inputSettling} />}
+            {guidedPacing ? <p className="guided-pacing-note" role="status">시간 제한 없이 연습 중 · 기억하거나 답한 뒤 Enter 또는 버튼으로 넘어가세요</p> : <DeadlineBar key={`deadline-${trial.id}`} duration={paceMs} label="도형 제시시간" className="nback-time" active={!inputSettling} />}
             <NBackLagRail task={trial.task} warmup={trial.warmup} position={trial.position} />
             <div className="nback-stimulus" key={`stimulus-${trial.id}`}><span className="nback-now-chip">NOW · N</span><CognitiveGlyph variant={trial.variant} size={240} color="#237b76" label={glyphShapeNames[trial.variant]} /></div>
             {mode === 'practice' && showName && <p className="nback-name"><span>{glyphShapeNames[trial.variant]}</span><b>암기명 {glyphMnemonics[trial.variant]}</b></p>}
@@ -4013,13 +4035,12 @@ function MouseGame({ onFinish, onClose, config }: GameProps & { config: Practice
   const [correct, setCorrect] = useState(0);
   const [errors, setErrors] = useState(0);
   const [rts, setRts] = useState<number[]>([]);
-  const [confidenceTotal, setConfidenceTotal] = useState(0);
-  const [confidenceResponses, setConfidenceResponses] = useState(0);
   const [locked, setLocked] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [presentationAdvanceLocked, setPresentationAdvanceLocked] = useState(false);
   const responseClock = useActiveElapsedClock();
   const redRt = useRef(0);
+  const decisionsRef = useRef<MouseDecisionRecord[]>([]);
   const decisionResolvedRef = useRef(false);
   const presentationAdvanceLockRef = useRef(false);
   const reviewAttemptsRef = useRef<GenericReviewAttempt[]>([]);
@@ -4027,7 +4048,8 @@ function MouseGame({ onFinish, onClose, config }: GameProps & { config: Practice
   const decisionRef = useRef<HTMLDivElement>(null);
   const schedule = useManagedTimeout();
   const trial = trials[round];
-  const catCells = [trial.red, trial.blue, ...trial.cats];
+  // 칸 번호 순으로 읽어야 색을 보여 주기 전에 빨강·파랑 위치가 드러나지 않는다.
+  const catCells = [trial.red, trial.blue, ...trial.cats].sort((left, right) => left - right);
 
   function advanceMousePresentation() {
     if (presentationAdvanceLockRef.current) return;
@@ -4088,7 +4110,8 @@ function MouseGame({ onFinish, onClose, config }: GameProps & { config: Practice
     setFeedback(caught === null ? `시간 초과 · 파란 고양이는 ${blueExpected}` : blueCorrect ? `정답 · 파란 고양이는 ${blueExpected}` : `오답 · 파란 고양이는 ${blueExpected}`);
     const points = (redCorrect ? 1 : 0) + (blueCorrect ? 1 : 0);
     const blueRt = Math.round(responseClock.elapsed());
-    const nextCorrect = correct + points; const nextErrors = errors + (2 - points); const nextRts = [...rts, ...(redAnswer === null ? [] : [redRt.current]), ...(caught === null ? [] : [blueRt])]; const nextConfidence = confidenceTotal + redConfidence + confidence; const nextConfidenceResponses = confidenceResponses + (redAnswer === null ? 0 : 1) + (caught === null ? 0 : 1);
+    const nextCorrect = correct + points; const nextErrors = errors + (2 - points); const nextRts = [...rts, ...(redAnswer === null ? [] : [redRt.current]), ...(caught === null ? [] : [blueRt])];
+    decisionsRef.current.push({ expected: trial.redCaught, answer: redAnswer, confidence: redConfidence }, { expected: trial.blueCaught, answer: caught, confidence });
     const pushColorReview = (color: 'red' | 'blue', answer: boolean | null, expected: boolean, answerConfidence: number, rtMs: number, cell: number) => {
       const answerCorrect = answer !== null && answer === expected;
       const errorCodes: string[] = [];
@@ -4110,11 +4133,11 @@ function MouseGame({ onFinish, onClose, config }: GameProps & { config: Practice
     };
     pushColorReview('red', redAnswer, trial.redCaught, redConfidence, redRt.current || decisionMs, trial.red);
     pushColorReview('blue', caught, trial.blueCaught, confidence, blueRt, trial.blue);
-    setCorrect(nextCorrect); setErrors(nextErrors); setRts(nextRts); setConfidenceTotal(nextConfidence); setConfidenceResponses(nextConfidenceResponses);
+    setCorrect(nextCorrect); setErrors(nextErrors); setRts(nextRts);
     schedule(() => {
-      if (round === trials.length - 1) onFinish(resultFor('mouse', nextCorrect, trials.length * 2, nextRts, nextErrors, { averageConfidence: nextConfidenceResponses ? (nextConfidence / nextConfidenceResponses).toFixed(1) : '—', confidenceResponses: nextConfidenceResponses }, compactReviewPayload('mouse', reviewAttemptsRef.current)));
+      if (round === trials.length - 1) onFinish(resultFor('mouse', nextCorrect, trials.length * 2, nextRts, nextErrors, summarizeMouseDecisions(decisionsRef.current), compactReviewPayload('mouse', reviewAttemptsRef.current)));
       else { decisionResolvedRef.current = false; presentationAdvanceLockRef.current = false; setPresentationAdvanceLocked(false); setFeedback(''); setStage('memory'); setRedAnswer(null); setRedConfidence(0); setLocked(false); redRt.current = 0; setRound((value) => value + 1); }
-    }, mode === 'practice' ? PRACTICE_FEEDBACK_DWELL_MS : 180);
+    }, mode === 'practice' ? PRACTICE_FEEDBACK_DWELL_MS : MOUSE_DECISION_TRANSITION_MS);
   }
 
   useEffect(() => {
@@ -4152,7 +4175,7 @@ function MouseGame({ onFinish, onClose, config }: GameProps & { config: Practice
         {mode === 'practice' && <div className="stage-sequence" aria-label={`위치 확인 단계 ${presentationStep} / 4`}><span className={presentationStep === 1 ? 'active' : presentationStep > 1 ? 'done' : ''}>생쥐</span><span className={presentationStep === 2 ? 'active' : presentationStep > 2 ? 'done' : ''}>기억</span><span className={presentationStep === 3 ? 'active' : presentationStep > 3 ? 'done' : ''}>고양이</span><span className={presentationStep === 4 ? 'active' : ''}>색 표식</span></div>}
         {guidedPacing ? <p className="guided-pacing-note" role="status">음성 안내 직접 진행 중 · 제한시간 없음</p> : <DeadlineBar key={`${round}-${stage}`} duration={presentationDuration} label={`${stageMessage} 제시시간`} active={!locked} />}
         <div className="mouse-board-pro" role="img" aria-label={boardLabel}>{Array.from({ length: 36 }, (_, cell) => {
-          const mouse = stage === 'memory' && trial.mice.includes(cell);
+          const mouse = stage === 'memory' && !isPaused && trial.mice.includes(cell);
           const cat = (stage === 'cats' || stage === 'highlight') && catCells.includes(cell);
           const red = stage === 'highlight' && cell === trial.red;
           const blue = stage === 'highlight' && cell === trial.blue;

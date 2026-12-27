@@ -166,3 +166,44 @@ test('잘못된 도형 묶음과 연습 문항 수를 거부한다', () => {
   assert.throws(() => buildNBackSession({ mode: 'n2', group: 5, problemCount: 10, seed: 1 }), RangeError);
   assert.throws(() => buildNBackSession({ mode: 'n23', group: 0, problemCount: 0, seed: 1 }), RangeError);
 });
+
+function n23PositionShares(problemCount: number, sessions: number) {
+  const counts = Array.from({ length: problemCount }, () => ({ second: 0, third: 0, neither: 0 }));
+  let lastFiveWithoutNeither = 0;
+  for (let index = 1; index <= sessions; index += 1) {
+    const scored = buildNBackSession({ mode: 'n23', group: index % 5, seed: index * 7919, problemCount }).filter((trial) => !trial.warmup);
+    for (const trial of scored) counts[trial.scoredIndex!][trial.answer!] += 1;
+    if (scored.slice(-5).every((trial) => trial.answer !== 'neither')) lastFiveWithoutNeither += 1;
+  }
+  const shares = counts.map((row) => Object.values(row).map((count) => count / sessions));
+  return {
+    shares: shares.flat(),
+    blindByPosition: shares.reduce((sum, row) => sum + Math.max(...row), 0) / problemCount,
+    lastFiveWithoutNeither: lastFiveWithoutNeither / sessions,
+  };
+}
+
+test('2·3-back 정답 유형은 첫 채점 문항부터 마지막까지 위치에 따라 쏠리지 않는다', () => {
+  // 이전 생성기: 위치별 비율 3~89%, 위치만 보고 찍기 55.5%, 마지막 5문항에 '둘 다 다름'이 없는 판 85%.
+  const result = n23PositionShares(24, 3_000);
+  assert.ok(Math.min(...result.shares) >= 0.22, `최소 비율 ${Math.min(...result.shares)}`);
+  assert.ok(Math.max(...result.shares) <= 0.45, `최대 비율 ${Math.max(...result.shares)}`);
+  assert.ok(result.blindByPosition <= 0.39, `위치만 보고 찍기 ${result.blindByPosition}`);
+  assert.ok(result.lastFiveWithoutNeither <= 0.2, `마지막 5문항에 다름 없음 ${result.lastFiveWithoutNeither}`);
+});
+
+test('문항 수를 늘린 2·3-back 연습도 위치별 정답 비율을 유지하고 빨리 만들어진다', () => {
+  const result = n23PositionShares(100, 300);
+  assert.ok(result.blindByPosition <= 0.42, `위치만 보고 찍기 ${result.blindByPosition}`);
+  assert.ok(result.lastFiveWithoutNeither <= 0.25);
+  assert.deepEqual(validateNBackSession(buildNBackSession({ mode: 'n23', group: 1, seed: 5, problemCount: 100 })), []);
+});
+
+test('실전형 2라운드에는 바로 전 반복 유인이 판마다 2개 이상 들어가고 기억 준비 도형 3개가 모두 같지는 않다', () => {
+  for (let seed = 1; seed <= 1_000; seed += 1) {
+    const round = buildNBackSession({ mode: 'real', group: seed % 5, seed }).filter((trial) => trial.round === 2);
+    const lures = round.filter((trial, index) => !trial.warmup && trial.answer === 'neither' && trial.variant === round[index - 1].variant);
+    assert.ok(lures.length >= 2, `seed ${seed}: 유인 ${lures.length}개`);
+    assert.ok(new Set(round.slice(0, 3).map((trial) => trial.variant)).size > 1, `seed ${seed}: 준비 도형이 모두 같음`);
+  }
+});
