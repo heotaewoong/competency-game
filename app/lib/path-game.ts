@@ -166,6 +166,32 @@ export function simulatePath(start: Vehicle['start'], fences: Record<string, Fen
   return null;
 }
 
+export const pathSideLabel: Record<Side, string> = { top: '위쪽', right: '오른쪽', bottom: '아래쪽', left: '왼쪽' };
+
+export type PathRouteResult = { vehicle: Vehicle; exit: Vehicle['goal'] | null; arrived: boolean };
+
+export function pathRouteResults(puzzle: Pick<PathPuzzle, 'vehicles'>, fences: Record<string, Fence>): PathRouteResult[] {
+  return puzzle.vehicles.map((vehicle) => {
+    const exit = simulatePath(vehicle.start, fences);
+    return { vehicle, exit, arrived: exit?.side === vehicle.goal.side && exit.index === vehicle.goal.index };
+  });
+}
+
+// 색을 못 봐도 알 수 있도록 차량 글자와 실제 도착 칸, 목표 칸을 모두 글로 적는다.
+export function describePathMisses(routes: readonly PathRouteResult[]) {
+  const spot = (marker: Vehicle['goal']) => `${pathSideLabel[marker.side]} ${marker.index + 1}번`;
+  const misses = routes.filter((route) => !route.arrived).map(({ vehicle, exit }) => exit
+    ? `${vehicle.id} 차량은 ${spot(exit)}으로 나갔습니다(목표 ${spot(vehicle.goal)}).`
+    : `${vehicle.id} 차량은 판 안에서 계속 돕니다(목표 ${spot(vehicle.goal)}).`);
+  const arrived = routes.filter((route) => route.arrived).map((route) => route.vehicle.id);
+  return `${misses.join(' ')}${arrived.length ? ` 맞은 차량: ${arrived.join(', ')}` : ''}`;
+}
+
+// 지금 배치를 만드는 데 꼭 필요한 클릭 수. 칸을 눌러 /, \ 순서로 바꾸는 작은 화면에서는 \에 2회가 든다.
+export function pathMinimumClicks(fences: Record<string, Fence>, cycledCells: ReadonlySet<string> = new Set()) {
+  return Object.entries(fences).reduce((sum, [cell, fence]) => sum + (fence === 'backslash' && cycledCells.has(cell) ? 2 : 1), 0);
+}
+
 export function pathRelation(start: Vehicle['start'], goal: Vehicle['goal']): 'straight' | 'crossing' | 'parallel' {
   if (oppositeSide[start.side] === goal.side && start.index === goal.index) return 'straight';
   const startVertical = start.side === 'top' || start.side === 'bottom';
@@ -254,6 +280,10 @@ export function allPathPuzzles() {
   return basePuzzles.flatMap((puzzle) => Array.from({ length: 8 }, (_, variant) => transformPathPuzzle(puzzle, variant)));
 }
 
+export function pathBaseId(puzzle: Pick<PathPuzzle, 'id'>) {
+  return puzzle.id.replace(/-v\d$/, '');
+}
+
 export function pathDifficultyRank(puzzle: PathPuzzle) {
   const meta = pathPuzzleMeta(puzzle);
   const interactionRank: Record<PathInteraction, number> = { base: 0, shared: 1, detour: 2 };
@@ -279,8 +309,19 @@ export function buildPathPuzzles(quantity: number, seed: number, focus: PathFocu
   const random = createRandom(seed);
   const pool = allPathPuzzles().filter((puzzle) => matchesPathFocus(puzzle, focus));
   if (!pool.length) throw new Error(`선택한 길 만들기 집중 유형에 출제 가능한 문항이 없습니다: ${focus}`);
+  // 회전·반사판은 풀이가 같으므로 서로 다른 원본을 먼저 다 쓰고, 그다음에만 같은 원본의 다른 변형을 낸다.
+  const variantsByBase = new Map<string, PathPuzzle[]>();
+  for (const puzzle of shuffled(pool, random)) {
+    const baseId = pathBaseId(puzzle);
+    variantsByBase.set(baseId, [...(variantsByBase.get(baseId) ?? []), puzzle]);
+  }
   const result: PathPuzzle[] = [];
-  while (result.length < quantity) result.push(...shuffled(pool, random));
+  for (let cycle = 0; result.length < quantity; cycle += 1) {
+    const boards = shuffled([...variantsByBase.values()], random).map((variants) => variants[cycle % variants.length]);
+    // 문항이 적어도 기본·공유·우회가 고르게 들어가도록 유형마다 한 판씩 앞에 둔다.
+    const leads = (['base', 'shared', 'detour'] as const).flatMap((interaction) => boards.find((board) => pathPuzzleMeta(board).interaction === interaction) ?? []);
+    result.push(...leads, ...boards.filter((board) => !leads.includes(board)));
+  }
   return result.slice(0, quantity).sort((left, right) => pathDifficultyRank(left) - pathDifficultyRank(right));
 }
 
@@ -308,10 +349,14 @@ export type PathSessionScore = {
   clicks: number;
   functionalCompleted: number;
   correctedAfterRetry: number;
+  /** 최대득점을 낸 문제에서 꼭 필요한 횟수보다 더 누른 조작 합계. */
+  extraClicks: number;
+  /** 배치는 맞았지만 시간 안에 경로 확인을 누르지 않은 문제. 연결 완료에는 넣지 않는다. */
+  connectedUnsubmitted: number;
 };
 
 export function createPathSessionScore(): PathSessionScore {
-  return { correct: 0, errors: 0, rts: [], attemptErrors: 0, clicks: 0, functionalCompleted: 0, correctedAfterRetry: 0 };
+  return { correct: 0, errors: 0, rts: [], attemptErrors: 0, clicks: 0, functionalCompleted: 0, correctedAfterRetry: 0, extraClicks: 0, connectedUnsubmitted: 0 };
 }
 
 export function finalizePathTrialScore(
@@ -323,6 +368,8 @@ export function finalizePathTrialScore(
     functionalRtMs: number | null;
     responseTimeMs: number;
     clicks: number;
+    extraClicks?: number;
+    connectedUnsubmitted?: boolean;
   },
 ): PathSessionScore {
   const firstTrySuccess = trial.success && !trial.hadError;
@@ -336,5 +383,7 @@ export function finalizePathTrialScore(
     clicks: trial.clicks,
     functionalCompleted: score.functionalCompleted + (functionalSuccess ? 1 : 0),
     correctedAfterRetry: score.correctedAfterRetry + (trial.success && trial.hadError ? 1 : 0),
+    extraClicks: score.extraClicks + (trial.success ? Math.max(0, trial.extraClicks ?? 0) : 0),
+    connectedUnsubmitted: score.connectedUnsubmitted + (!functionalSuccess && trial.connectedUnsubmitted ? 1 : 0),
   };
 }
